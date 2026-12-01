@@ -5,7 +5,7 @@ import { FiMail, FiSend, FiX, FiAlertTriangle, FiCheckCircle } from "react-icons
 import Modal from "./Modal";
 import { toast } from "@/lib/toast";
 import { supabase } from "@/lib/supabase";
-import { serviceLabel, suggestedPrice, nextRenewalDue } from "@/lib/prospects";
+import { serviceLabel, suggestedPrice, nextRenewalDue, greetingName } from "@/lib/prospects";
 
 // Server-side cap (mirror of /api/send-email DAILY_CAP) — we cap at 400 to
 // keep headroom under Gmail's ~500/day soft limit. The server enforces this
@@ -13,12 +13,12 @@ import { serviceLabel, suggestedPrice, nextRenewalDue } from "@/lib/prospects";
 const DAILY_CAP = 400;
 const SEND_DELAY_MS = 1500; // throttle so Gmail doesn't flag the burst as spam
 
-const DEFAULT_SUBJECT = "{{service}} renewal due — {{address}}";
+const DEFAULT_SUBJECT = "Is the {{service}} at {{address}} up to date?";
 const DEFAULT_BODY =
   "Hi {{name}},\n\n" +
   "This is Lisa from Landlord Compliance London. I noticed the {{service}} at {{address}} " +
-  "is coming up for renewal{{renewal}} — I wanted to get in touch before it lapses.\n\n" +
-  "We cover the full range of compliance certs across London — Gas Safety (CP12), EICR, EPC, " +
+  "may be coming up for renewal — I wanted to get in touch before it lapses.\n\n" +
+  "{{gasNote}}We cover the full range of compliance certs across London — Gas Safety (CP12), EICR, EPC, " +
   "FRA, PAT and Fire Alarm servicing — and can usually get an engineer out within 24–48 hours, " +
   "with the signed certificate emailed over the same day.\n\n" +
   "If you'd like a fixed quote or to get it booked in, just reply to this email or call us on " +
@@ -29,7 +29,7 @@ const LONG_CYCLE_SUBJECT = "Is the {{service}} at {{address}} up to date?";
 const LONG_CYCLE_BODY =
   "Hi {{name}},\n\n" +
   "This is Lisa from Landlord Compliance London. It looks like the {{service}} at {{address}} may be due for renewal, so I wanted to reach out in case it's on your to-do list.\n\n" +
-  "If anything needs to be changed, fixed, or if a new inspection needs to be done, we can get it covered for you. Other than that, if a Gas Safety (CP12), EPC, PAT or any other service is needed, we've got you covered.\n\n" +
+  "{{gasNote}}If anything needs to be changed, fixed, or if a new inspection needs to be done, we can get it covered for you. Other than that, if a Gas Safety (CP12), EPC, PAT or any other service is needed, we've got you covered.\n\n" +
   "Our engineers are 100% certified, and we can usually book you in within the same week. We also deliver the signed certificate within 24 hours of the visit.\n\n" +
   "If you'd like a fixed quote or to get it booked in, just reply to this email or call us on " +
   "07426 409342.\n\n" +
@@ -69,7 +69,8 @@ function mergeFields(tpl, p, { upliftPct, company }) {
   const sp = suggestedPrice(p, upliftPct);
   const service = p.services.map(serviceLabel).join(", ") || "compliance certificate";
   const map = {
-    name: p.nameOnCert || p.ownerName || "there",
+    name: greetingName(p),
+    gasNote: (p.services || []).includes("GAS") ? "Gas Safety Certificates need renewing every 12 months, so you might want to get that checked and booked in.\n\n" : "",
     service,
     address: p.address || "your property",
     lastDone: p.jobDate || "last year",
@@ -365,7 +366,7 @@ export default function ProspectCampaign({ open, onClose, recipients, email, onL
           subject: mergeFields(subject, p, { upliftPct: uplift, company: email?.fromName }),
           body: mergeFields(body, p, { upliftPct: uplift, company: email?.fromName }),
           data: {
-            name: p.nameOnCert || p.ownerName || "there",
+            name: greetingName(p),
             service: p.services?.map(serviceLabel).join(", ") || "compliance certificate",
             address: p.address || "your property",
             lastDone: p.jobDate || "last year",
@@ -424,7 +425,7 @@ export default function ProspectCampaign({ open, onClose, recipients, email, onL
     // chase templates at chase-send time (if any of them need it).
     const primaries = eligible.map((p) => {
       const vars = {
-        name: p.nameOnCert || p.ownerName || "there",
+        name: greetingName(p),
         service: p.services?.map(serviceLabel).join(", ") || "compliance certificate",
         address: p.address || "your property",
         lastDone: p.jobDate || "last year",
