@@ -28,7 +28,7 @@ const DEFAULT_BODY =
 const LONG_CYCLE_SUBJECT = "Is the {{service}} at {{address}} up to date?";
 const LONG_CYCLE_BODY =
   "Hi {{name}},\n\n" +
-  "This is Lisa from Landlord Compliance London. It looks like the {{service}} at {{address}} may be due for renewal{{renewal}}, so I wanted to reach out in case it's on your to-do list.\n\n" +
+  "This is Lisa from Landlord Compliance London. It looks like the {{service}} at {{address}} may be due for renewal, so I wanted to reach out in case it's on your to-do list.\n\n" +
   "If anything needs to be changed, fixed, or if a new inspection needs to be done, we can get it covered for you. Other than that, if a Gas Safety (CP12), EPC, PAT or any other service is needed, we've got you covered.\n\n" +
   "Our engineers are 100% certified, and we can usually book you in within the same week. We also deliver the signed certificate within 24 hours of the visit.\n\n" +
   "If you'd like a fixed quote or to get it booked in, just reply to this email or call us on " +
