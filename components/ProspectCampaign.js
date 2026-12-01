@@ -25,10 +25,10 @@ const DEFAULT_BODY =
   "07426 409342 and we'll arrange a time that works around the tenant.\n\n" +
   "Kind regards,\nLisa\n{{company}}";
 
-const LONG_CYCLE_SUBJECT = "Checking in on your {{service}} at {{address}}";
+const LONG_CYCLE_SUBJECT = "Is the {{service}} at {{address}} up to date?";
 const LONG_CYCLE_BODY =
   "Hi {{name}},\n\n" +
-  "This is Lisa from Landlord Compliance London. I wanted to check in on your {{service}} at {{address}} and see how it's going.\n\n" +
+  "This is Lisa from Landlord Compliance London. It looks like the {{service}} at {{address}} may be due for renewal{{renewal}}, so I wanted to reach out in case it's on your to-do list.\n\n" +
   "If anything needs to be changed, fixed, or if a new inspection needs to be done, we can get it covered for you. Other than that, if a Gas Safety (CP12), EPC, PAT or any other service is needed, we've got you covered.\n\n" +
   "Our engineers are 100% certified, and we can usually book you in within the same week. We also deliver the signed certificate within 24 hours of the visit.\n\n" +
   "If you'd like a fixed quote or to get it booked in, just reply to this email or call us on " +
@@ -42,10 +42,10 @@ const LONG_CYCLE_BODY =
 // agnostic check-in copy instead: note what's on file, offer to help keep
 // things compliant, no claim about exact timing or that we personally did
 // the original work.
-const STALE_SUBJECT = "Checking your {{service}} compliance at {{address}}";
+const STALE_SUBJECT = "Is the {{service}} at {{address}} up to date?";
 const STALE_BODY =
   "Hi {{name}},\n\n" +
-  "This is Lisa from Landlord Compliance London. I wanted to check in on the {{service}} at {{address}} and make sure the property is fully compliant.\n\n" +
+  "This is Lisa from Landlord Compliance London. I'm getting in touch to make sure the {{service}} at {{address}} is up to date and the property is fully compliant.\n\n" +
   "If it's due for renewal, or if anything needs fixing, updating, or a new inspection, we're happy to help get it sorted — we cover Gas Safety Certificates (CP12), EICR, EPC, Fire Risk Assessments, PAT Testing and Fire Alarm/Emergency Lighting servicing across London.\n\n" +
   "If you'd like a fixed quote or to get anything booked in, just reply to this email or call us on 07426 409342.\n\n" +
   "Kind regards,\nLisa\n{{company}}";
@@ -59,7 +59,7 @@ const GENERAL_OFFER_BODY =
   // renews every 12 months without fail, so "might be coming up" is a fair,
   // soft claim. Everything else stays renewal-date-free — we don't
   // actually know the status of a service we've never been told about.
-  "If it's been a year or so since your last Gas Safety Certificate, it might be coming up for renewal soon — worth getting that booked in. For anything else, we're happy to check what's needed and get it sorted for you.\n\n" +
+  "Gas Safety Certificates need renewing every 12 months, so if yours is around that mark it's worth getting booked in. For anything else, we're happy to check what's needed and get it sorted for you.\n\n" +
   "We highly recommend keeping all property compliances fully up to date — many landlords are currently facing fines due to late or missing compliances. Our engineers are 100% certified, and we can usually book you in within the same week, with the signed certificate delivered within 24 hours of the visit.\n\n" +
   "If you'd like a fixed quote or to get anything booked in, just reply to this email or call us on 07426 409342.\n\n" +
   "Kind regards,\nLisa\n{{company}}";
@@ -107,7 +107,7 @@ const LONG_CYCLE_CHASE_BODY =
 const STALE_CHASE_SUBJECT = "Following up — {{service}} at {{address}}";
 const STALE_CHASE_BODY =
   "Hi {{name}},\n\n" +
-  "It's Lisa from Landlord Compliance London — just following up to check in on the {{service}} at {{address}}.\n\n" +
+  "It's Lisa from Landlord Compliance London — just following up on my note about the {{service}} at {{address}}.\n\n" +
   "If it's due for renewal or anything needs sorting, happy to help whenever's convenient — just reply or call.\n\n" +
   "Kind regards,\nLisa\n{{company}}";
 
@@ -115,7 +115,7 @@ const GENERAL_OFFER_CHASE_SUBJECT = "Following up — compliance services for {{
 const GENERAL_OFFER_CHASE_BODY =
   "Hi {{name}},\n\n" +
   "It's Lisa from Landlord Compliance London — just following up on my note about compliance services for {{address}} (Gas Safety CP12, EICR, EPC, FRA, PAT and Fire Alarm servicing).\n\n" +
-  "If it's been a while since your last Gas Safety Certificate, it might be worth getting that booked in — happy to check anything else that's due too.\n\n" +
+  "Gas Safety Certificates need renewing every 12 months, so it's worth getting that booked in if it's due — happy to check anything else that's due too.\n\n" +
   "Many landlords are currently facing fines due to late or missing compliances, so it's worth getting everything checked. Happy to send a fixed quote — just reply or call.\n\n" +
   "Kind regards,\nLisa\n{{company}}";
 
