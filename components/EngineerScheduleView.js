@@ -73,7 +73,7 @@ export default function EngineerScheduleView() {
                 <div className="overflow-hidden rounded-xl border border-navy-100 dark:border-white/10">
                   {dayJobs.map((job, i) => {
                     const client = clients.find((c) => c.id === job.clientId);
-                    const property = client?.properties.find((p) => p.id === job.propertyId);
+                    const property = client?.properties?.find((p) => p.id === job.propertyId);
                     const conflicted = conflicts.has(job.id);
                     return (
                       <Link

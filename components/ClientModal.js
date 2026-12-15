@@ -80,7 +80,7 @@ export default function ClientModal({ open, onClose, client }) {
   const updateProperty = (id, key, value) =>
     setForm((f) => ({
       ...f,
-      properties: f.properties.map((p) =>
+      properties: (f.properties || []).map((p) =>
         p.id === id ? { ...p, [key]: value } : p
       ),
     }));
@@ -104,7 +104,7 @@ export default function ClientModal({ open, onClose, client }) {
   const removeProperty = (id) =>
     setForm((f) => ({
       ...f,
-      properties: f.properties.filter((p) => p.id !== id),
+      properties: (f.properties || []).filter((p) => p.id !== id),
     }));
 
   const canSave = form.name.trim().length > 0;
@@ -119,7 +119,7 @@ export default function ClientModal({ open, onClose, client }) {
       // on the label alone silently deleted postcode-only rows on save —
       // which at quote stage is often all the client has given us. Only a
       // genuinely blank row gets dropped.
-      properties: form.properties.filter(
+      properties: (form.properties || []).filter(
         (p) => (p.label || "").trim() || (p.postcode || "").trim()
       ),
     };
@@ -258,12 +258,12 @@ export default function ClientModal({ open, onClose, client }) {
             </button>
           </div>
           <div className="space-y-2">
-            {form.properties.length === 0 && (
+            {(form.properties || []).length === 0 && (
               <p className="rounded-lg border border-dashed border-navy-200 px-3 py-3 text-center text-xs text-navy-400">
                 No properties yet.
               </p>
             )}
-            {form.properties.map((p) => (
+            {(form.properties || []).map((p) => (
               <div
                 key={p.id}
                 className="grid grid-cols-1 gap-2 rounded-lg border border-navy-100 bg-navy-50/50 p-2 sm:grid-cols-[1fr,110px,40px]"

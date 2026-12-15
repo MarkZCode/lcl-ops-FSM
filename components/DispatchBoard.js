@@ -48,7 +48,7 @@ export default function DispatchBoard({ day }) {
     const withPc = colJobs
       .map((j) => {
         const c = clients.find((x) => x.id === j.clientId);
-        return { id: j.id, postcode: c?.properties.find((p) => p.id === j.propertyId)?.postcode };
+        return { id: j.id, postcode: c?.properties?.find((p) => p.id === j.propertyId)?.postcode };
       })
       .filter((x) => x.postcode);
     if (withPc.length < 2) { toast("Needs at least two jobs with postcodes."); return; }
@@ -116,7 +116,7 @@ export default function DispatchBoard({ day }) {
     : [...engineers, UNASSIGNED_ENGINEER];
   const cardClient = cardJob ? clients.find((c) => c.id === cardJob.clientId) : null;
   const cardProperty =
-    cardClient?.properties.find((p) => p.id === cardJob?.propertyId) || null;
+    cardClient?.properties?.find((p) => p.id === cardJob?.propertyId) || null;
 
   // `dragId` is a card id, which for a split job is "JOB-x:vis-y". Resolve it
   // back to the real record and move the VISIT's engineer, not the job's —
@@ -171,7 +171,7 @@ export default function DispatchBoard({ day }) {
   const mapStops = showMap ? columns.flatMap((col, ci) =>
     agenda.filter((j) => (j.engineerId || "unassigned") === col.id).map((j, i) => {
       const c = clients.find((x) => x.id === j.clientId);
-      const p = c?.properties.find((x) => x.id === j.propertyId);
+      const p = c?.properties?.find((x) => x.id === j.propertyId);
       return {
         id: j.id, jobId: j.jobId || j.id, postcode: String(p?.postcode || "").trim().toUpperCase(), label: p?.label || c?.name || "",
         time: j.windowFrom || (j.scheduledAt ? format(parseISO(j.scheduledAt), "HH:mm") : ""),
@@ -184,7 +184,7 @@ export default function DispatchBoard({ day }) {
     // see which engineer is already going to be nearby before booking it.
     tray.map((j) => {
       const c = clients.find((x) => x.id === j.clientId);
-      const p = c?.properties.find((x) => x.id === j.propertyId);
+      const p = c?.properties?.find((x) => x.id === j.propertyId);
       return { id: `tray:${j.id}`, jobId: j.id, postcode: String(p?.postcode || "").trim().toUpperCase(), label: p?.label || c?.name || "", time: "To book", engineerId: "tray", engineerName: "To book", colour: "#64748b", n: "?" };
     })
   ) : [];
@@ -207,7 +207,7 @@ export default function DispatchBoard({ day }) {
       ) : (
         agenda.map((job) => {
           const client = clients.find((c) => c.id === job.clientId);
-          const property = client?.properties.find((p) => p.id === job.propertyId);
+          const property = client?.properties?.find((p) => p.id === job.propertyId);
           const eng = columns.find((c) => c.id === job.engineerId);
           const conflicted = conflicts.has(job.id);
           const start = job.windowFrom
@@ -347,7 +347,7 @@ export default function DispatchBoard({ day }) {
                 )}
                 {colJobs.map((job) => {
                   const client = clients.find((c) => c.id === job.clientId);
-                  const property = client?.properties.find(
+                  const property = client?.properties?.find(
                     (p) => p.id === job.propertyId
                   );
                   const conflicted = conflicts.has(job.id);

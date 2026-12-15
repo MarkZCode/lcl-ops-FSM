@@ -169,9 +169,9 @@ export default function AgentDetailPanel({ agent, onClose, onUpdate, onLog, onRe
         {/* Properties */}
         {a.properties?.length > 0 && (
           <section>
-            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-navy-500 dark:text-slate-400">Properties ({a.properties.length})</h4>
+            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-navy-500 dark:text-slate-400">Properties ({(a.properties || []).length})</h4>
             <ul className="divide-y divide-navy-100 rounded-xl border border-navy-100 dark:divide-white/5 dark:border-white/10">
-              {a.properties.map((p, i) => (
+              {(a.properties || []).map((p, i) => (
                 <li key={p.id || i} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                   <div className="min-w-0">
                     <div className="truncate font-medium">{p.address || "—"}</div>

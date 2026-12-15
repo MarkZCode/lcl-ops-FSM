@@ -227,7 +227,7 @@ export default function JobDetailPage() {
   }
 
   const client = clients.find((c) => c.id === job.clientId);
-  const property = client?.properties.find((p) => p.id === job.propertyId);
+  const property = client?.properties?.find((p) => p.id === job.propertyId);
   const jobBank = bankForJob(job, bankAccounts, invoiceBankId);
   // Only show engineers qualified for this job's services (e.g. a GAS-only
   // job doesn't offer EICR-only engineers). Falls back to the full roster if

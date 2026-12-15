@@ -136,7 +136,7 @@ export default function JobsPage() {
 
   const cardClient = cardJob ? clients.find((c) => c.id === cardJob.clientId) : null;
   const cardProperty =
-    cardClient?.properties.find((p) => p.id === cardJob?.propertyId) || null;
+    cardClient?.properties?.find((p) => p.id === cardJob?.propertyId) || null;
 
   // Jobs inside the selected period. Bucketed on the SAME date as Reports
   // (scheduled date, falling back to when it was raised) so the two pages

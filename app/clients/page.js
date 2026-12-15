@@ -245,7 +245,7 @@ function ClientsInner() {
                     <div className="col-span-1">
                       <span className="flex items-center gap-1.5 text-xs text-navy-500">
                         <FiHome className="shrink-0 text-navy-300" />
-                        {client.properties.length}
+                        {(client.properties || []).length}
                       </span>
                     </div>
                     {/* Value */}

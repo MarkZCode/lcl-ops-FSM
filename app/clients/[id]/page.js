@@ -120,7 +120,7 @@ function ClientDetailPageInner() {
         .map((j) => ({
           ref: j.invoiceNumber ? `INV ${j.invoiceNumber}` : j.id,
           date: j.invoicedAt ? fmtDate(j.invoicedAt) : "",
-          description: `${(j.services || []).map(serviceShort).join(", ")}${client.properties.find((p) => p.id === j.propertyId)?.postcode ? ` — ${client.properties.find((p) => p.id === j.propertyId).postcode}` : ""}`,
+          description: `${(j.services || []).map(serviceShort).join(", ")}${(client.properties || []).find((p) => p.id === j.propertyId)?.postcode ? ` — ${(client.properties || []).find((p) => p.id === j.propertyId).postcode}` : ""}`,
           total: jobPayable(j),
           paid: jobReceived(j),
           balance: jobBalance(j),
@@ -306,13 +306,13 @@ function ClientDetailPageInner() {
 
           <section className="card p-5">
             <h2 className="mb-3 section-label text-sm">
-              Properties ({client.properties.length})
+              Properties ({(client.properties || []).length})
             </h2>
             <ul className="space-y-2">
-              {client.properties.length === 0 && (
+              {(client.properties || []).length === 0 && (
                 <li className="text-sm text-navy-400">No properties on file.</li>
               )}
-              {client.properties.map((p) => (
+              {(client.properties || []).map((p) => (
                 <li
                   key={p.id}
                   className="flex items-start gap-2 rounded-lg bg-navy-50 p-2.5 text-sm"

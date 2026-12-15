@@ -28,7 +28,7 @@ export default function JobCard({ job, onJobCard, compact = false, owner, unseen
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
   const client = clientById(job.clientId);
-  const property = client?.properties.find((p) => p.id === job.propertyId);
+  const property = client?.properties?.find((p) => p.id === job.propertyId);
   const engineers = jobEngineerIds(job).map(engineerById);
   const accent = STATUS_ACCENT[job.status] || "border-l-navy-200";
   const tags = jobTags(job);
