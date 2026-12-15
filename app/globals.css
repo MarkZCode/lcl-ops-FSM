@@ -105,58 +105,34 @@
 }
 
 .dark {
-  /* Near-black page with the faintest neutral lift, then two barely-there
-     steps up for cards and raised surfaces. Deliberately narrow range —
-     the reference look separates surfaces with hairlines, not brightness. */
-  /* TRUE NEUTRAL — no blue in the greys. The old values carried a slate
-     cast (#9ba1ab, #0a0a0c) which, combined with the unmapped blue-tinted
-     navy-200/300 steps below, is what made the whole app read "bluish". */
-  /* The near-black tile set. Three micro-steps so a dark surface sitting
-     directly on another still separates, without a border. */
-  --surface-page:   #000000;   /* true void */
-  --surface-card:   #272729;   /* tile 1 */
-  --surface-raised: #2a2a2c;   /* tile 2 — a step lighter */
-  --surface-sunken: #252527;   /* tile 3 — a step darker */
+  /* Flat "console" dark: a true-black page, near-black cards that are told
+     apart by a thin hairline rather than by brightness or shadow, quiet grey
+     secondary text, and colour reserved for the numbers that matter. */
+  --surface-page:   #000000;
+  --surface-card:   #111113;
+  --surface-raised: #18181b;
+  --surface-sunken: #0c0c0d;
 
-  --hairline:        rgba(255, 255, 255, 0.10);
-  --hairline-strong: rgba(255, 255, 255, 0.18);
+  --hairline:        rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.14);
 
-  --text-primary:   #ffffff;
-  --text-secondary: #cccccc;
-  --text-muted:     #86868b;
+  --text-primary:   #f5f5f7;
+  --text-secondary: #a1a1a6;
+  --text-muted:     #6e6e73;
 
-  /* The lighter green on dark tiles, same reasoning as Apple's Sky Link
-     Blue: the standard accent loses contrast against #272729. */
   --accent:      #3fa34d;
-  --accent-text: #4ea95c;
+  --accent-text: #4ade80;
   --pos:         #4ade80;
   --neg:         #fb7185;
 
-  /* Clay in the dark. The drop shadows go deeper (a soft grey shadow is
-     invisible on near-black), and the top-edge highlight drops to a few
-     percent white — at light-mode strength it reads as a hard chrome rim
-     rather than a lit clay edge. */
-  --clay:
-    0 18px 30px -18px rgba(0, 0, 0, 0.85),
-    0 5px 10px -6px  rgba(0, 0, 0, 0.60),
-    inset 0 1px 1px 0   rgba(255, 255, 255, 0.06),
-    inset 0 -4px 8px -5px rgba(0, 0, 0, 0.55);
-  --clay-lift:
-    0 26px 40px -20px rgba(0, 0, 0, 0.95),
-    0 8px 14px -8px   rgba(0, 0, 0, 0.65),
-    inset 0 1px 1px 0   rgba(255, 255, 255, 0.09),
-    inset 0 -4px 8px -5px rgba(0, 0, 0, 0.55);
-  --clay-btn:
-    0 7px 14px -7px rgba(0, 0, 0, 0.75),
-    0 2px 4px -2px  rgba(0, 0, 0, 0.55),
-    inset 0 1px 1px 0   rgba(255, 255, 255, 0.14),
-    inset 0 -3px 5px -3px rgba(0, 0, 0, 0.45);
-  --clay-btn-pressed:
-    inset 0 3px 7px -2px rgba(0, 0, 0, 0.65),
-    inset 0 -1px 2px -1px rgba(255, 255, 255, 0.07);
-  --clay-inset:
-    inset 0 2px 5px -2px rgba(0, 0, 0, 0.55),
-    inset 0 -1px 1px 0   rgba(255, 255, 255, 0.05);
+  --radius-card: 12px;
+
+  /* No clay in the dark: depth comes from the hairline, not shadows. */
+  --clay: none;
+  --clay-lift: 0 0 0 1px rgba(255, 255, 255, 0.10);
+  --clay-btn: none;
+  --clay-btn-pressed: none;
+  --clay-inset: none;
 }
 
 html,
@@ -958,12 +934,12 @@ h1, h2, h3, h4 {
 :root .bg-white     { background-color: var(--surface-card); }
 :root .bg-slate-50  { background-color: var(--surface-page); }
 :root .bg-slate-100 { background-color: var(--surface-raised); }
-:root.dark .bg-slate-200 { background-color: #1d1d21; }
-:root.dark .bg-navy-700  { background-color: #1d1d21; }
+:root.dark .bg-slate-200 { background-color: #18181b; }
+:root.dark .bg-navy-700  { background-color: #18181b; }
 :root.dark .bg-navy-800  { background-color: var(--surface-card); }
 :root.dark .bg-navy-900  { background-color: var(--surface-sunken); }
 :root.dark .bg-navy-950  { background-color: var(--surface-page); }
-:root.dark .hover\:bg-navy-700:hover { background-color: #222226; }
+:root.dark .hover\:bg-navy-700:hover { background-color: #1f1f23; }
 :root.dark .hover\:bg-navy-800:hover { background-color: var(--surface-raised); }
 :root.dark .hover\:bg-navy-900:hover { background-color: var(--surface-card); }
 
@@ -1567,7 +1543,7 @@ body[data-drawer-open] [data-bottom-nav] {
     border-radius: 16px;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
   }
-  .dark .card, .dark .card-hover, .dark .panel { border-color: rgba(255, 255, 255, 0.06); box-shadow: none; }
+  .dark .card, .dark .card-hover, .dark .panel { border-color: rgba(255, 255, 255, 0.08); box-shadow: none; border-radius: 12px; }
 
   .btn {
     min-height: 36px;
