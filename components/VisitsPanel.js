@@ -7,6 +7,7 @@ import { gbp, lineTotal, isAddonCode } from "@/lib/format";
 import { certificationRateForLine } from "@/lib/finance";
 import { TIME_PARTS, WINDOW_PRESETS } from "@/lib/constants";
 import { certLabel } from "@/lib/jobCard";
+import { lineWhere } from "@/lib/sites";
 import { ukDateTimeToUtcIso } from "@/lib/ukTime";
 import { toast } from "@/lib/toast";
 import {
@@ -20,8 +21,16 @@ import {
 // days, one client-facing job. Only appears on multi-service jobs, because a
 // single-service job is already one visit and splitting it is meaningless.
 export default function VisitsPanel({ job, onCancelLines }) {
-  const { updateJob, engineers, splitOffIncompleteWork } = useStore();
+  const { updateJob, engineers, splitOffIncompleteWork, clients } = useStore();
   const [open, setOpen] = useState(false);
+  const client = clients.find((c) => c.id === job.clientId);
+  // On a multi-property job every line says WHICH property it is at, otherwise
+  // twelve identical "Gas Safety" buttons can't be told apart.
+  const lineLabel = (l) => {
+    const base = l.code === "CUSTOM" ? l.name : certLabel(l.code);
+    const where = lineWhere(job, client, l);
+    return where ? `${base} · ${where}` : base;
+  };
 
   // Only real work is schedulable. Parking/congestion are charges on the job,
   // never something an engineer attends, so they never appear here.
@@ -43,7 +52,7 @@ export default function VisitsPanel({ job, onCancelLines }) {
     if (!done.length || !notDone.length) return null;
     const labels = notDone
       .flatMap((v) => visitLines(job, v))
-      .map((l) => (l.code === "CUSTOM" ? l.name : certLabel(l.code)))
+      .map((l) => lineLabel(l))
       .filter(Boolean);
     return {
       doneCount: done.length,
@@ -287,7 +296,7 @@ export default function VisitsPanel({ job, onCancelLines }) {
       {orphans.length > 0 && (
         <p className="border-b border-navy-100 bg-amber-50 px-4 py-2 text-xs text-amber-800 dark:bg-amber-500/10">
           {orphans.length} service{orphans.length !== 1 ? "s" : ""} not on any visit
-          ({orphans.map((l) => (l.code === "CUSTOM" ? l.name : certLabel(l.code))).join(", ")})
+          ({orphans.map((l) => lineLabel(l)).join(", ")})
           — they won&apos;t be scheduled or dispatched.
         </p>
       )}
@@ -345,7 +354,7 @@ export default function VisitsPanel({ job, onCancelLines }) {
                     title={`Cancelled — ${l.cancelReasonLabel || "no reason"}`}
                     className="rounded-lg border border-rose-200 px-2 py-1 text-[11px] font-medium text-rose-500 line-through"
                   >
-                    {l.code === "CUSTOM" ? l.name : certLabel(l.code)}
+                    {lineLabel(l)}
                   </span>
                 ))}
                 {realLines.map((l) => {
@@ -365,7 +374,7 @@ export default function VisitsPanel({ job, onCancelLines }) {
                             : "border-amber-300 text-amber-700"
                       }`}
                     >
-                      {l.code === "CUSTOM" ? l.name : certLabel(l.code)}
+                      {lineLabel(l)}
                     </button>
                   );
                 })}

@@ -9,6 +9,7 @@ import { FiCheckSquare, FiSquare, FiAlertTriangle, FiCheckCircle, FiClock, FiPlu
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { fmtDate, getJobLines, isAddonCode } from "@/lib/format";
+import { isMultiSite, siteProgress } from "@/lib/sites";
 
 const CHECKS = [
   ["property", "The property address on it is this job's address"],
@@ -21,7 +22,7 @@ const CHECKS = [
 const isPdf = (f) => f?.type === "application/pdf" || f?.contentType === "application/pdf" || /\.pdf$/i.test(f?.name || "");
 
 export default function CertificateDesk({ job }) {
-  const { updateJob, logActivity } = useStore();
+  const { updateJob, logActivity, clients } = useStore();
   const { user } = useAuth();
   const [what, setWhat] = useState("");
   const who = user?.name || user?.username || "";
@@ -35,8 +36,14 @@ export default function CertificateDesk({ job }) {
   const amendments = job.amendments || [];
   const open = amendments.filter((a) => !a.resolvedAt);
 
+  // A job at several properties needs one certificate per property.
+  const multi = isMultiSite(job);
+  const sp = multi ? siteProgress(job, clients.find((c) => c.id === job.clientId)) : null;
+  const checkList = CHECKS.map(([k, label]) => (k === "property" && multi ? [k, "Each certificate shows the right property's address"] : [k, label]));
   const state = !pdfs.length
     ? { label: "Completed — document pending", tone: "amber", Icon: FiClock }
+    : sp && sp.certs < sp.total
+      ? { label: `${sp.certs} of ${sp.total} certificates received`, tone: "amber", Icon: FiClock }
     : open.length
       ? { label: "Being corrected", tone: "rose", Icon: FiAlertTriangle }
       : !job.certCheckedAt
@@ -89,7 +96,7 @@ export default function CertificateDesk({ job }) {
         <>
           <p className="mb-2 text-xs text-navy-500">Open the document and check each of these against it before it goes to the client.</p>
           <ul className="space-y-1.5">
-            {CHECKS.map(([key, label]) => (
+            {checkList.map(([key, label]) => (
               <li key={key}>
                 <button type="button" onClick={() => tick(key)} className="flex w-full items-center gap-2 text-left text-sm text-navy-700 hover:text-navy-900">
                   {checks[key] ? <FiCheckSquare className="shrink-0 text-brand-600" /> : <FiSquare className="shrink-0 text-navy-300" />}

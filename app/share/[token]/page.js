@@ -17,6 +17,7 @@ const STATUS_STEPS = ["quote", "scheduled", "in_progress", "completed", "invoice
 const WHAT_HAPPENS = {
   GAS: "The engineer tests each gas appliance, the flue and the pipework, and checks ventilation and the carbon monoxide alarm. Allow 30–45 minutes for one or two appliances. Please make sure the gas is on and the appliances can be reached.",
   GAS_COM: "The engineer tests each commercial gas appliance, its flue, ventilation and safety devices. Please make sure the appliances can be reached and the gas is on.",
+  GAS_CP17: "The engineer tests each commercial gas appliance, its flue, ventilation and safety devices. Please make sure the appliances can be reached and the gas is on.",
   BOILER: "The engineer opens, cleans and checks the boiler and tests how it is burning. Allow about an hour. Please make sure the boiler can be reached.",
   EICR: "The electrician inspects and tests the fixed wiring, sockets, lights and the fuse box. The power is switched off for parts of the visit. Allow 2–4 hours depending on the size of the property.",
   EICR_COM: "The electrician inspects and tests the fixed wiring and each distribution board. The power is switched off circuit by circuit, so please plan around short interruptions.",

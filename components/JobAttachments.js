@@ -13,6 +13,7 @@ import { fmtDate } from "@/lib/format";
 import { uploadFile, removeFile, fileSrc } from "@/lib/uploads";
 import { useStore } from "@/lib/store";
 import { toast } from "@/lib/toast";
+import { isMultiSite, jobSites } from "@/lib/sites";
 
 const MAX_BYTES = 9 * 1024 * 1024; // 9 MB per file (stored in Supabase Storage)
 
@@ -28,6 +29,9 @@ export default function JobAttachments({ job, onSave }) {
   const { updateJob, clients } = useStore();
   const jobPostcode = clients
     .find((c) => c.id === job.clientId)?.properties?.find((p) => p.id === job.propertyId)?.postcode || "";
+  const client = clients.find((c) => c.id === job.clientId);
+  // On a multi-property job a certificate can be for ANY of its properties.
+  const sitePostcodes = isMultiSite(job) ? [...new Set(jobSites(job, client).map((s) => s.postcode).filter(Boolean))] : [];
   const [error, setError] = useState("");
   const [certMsg, setCertMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,8 +56,12 @@ export default function JobAttachments({ job, onSave }) {
       if (file.type === "application/pdf") {
         try {
           const { inspectCertificate } = await import("@/lib/certParser");
-          check = await inspectCertificate(file, { postcode: jobPostcode, codes: job.services || [] });
-          if (check.postcode === "missing") toast.error(`"${file.name}" doesn't mention ${jobPostcode} — check it's the right certificate before sending it.`);
+          const pcs = sitePostcodes.length ? sitePostcodes : [jobPostcode];
+          for (const pc of pcs) {
+            check = await inspectCertificate(file, { postcode: pc, codes: job.services || [] });
+            if (check.postcode === "ok") break;
+          }
+          if (check.postcode === "missing") toast.error(`"${file.name}" doesn't mention ${pcs.length > 1 ? "any of this job's properties" : jobPostcode} — check it's the right certificate before sending it.`);
           else if (check.service === "missing") toast.error(`"${file.name}" doesn't look like the certificate this job is for — check it.`);
         } catch {}
       }
@@ -166,9 +174,10 @@ export default function JobAttachments({ job, onSave }) {
                   <p className="text-[11px] text-navy-400">
                     {prettySize(f.size)} · {fmtDate(f.addedAt)}
                   </p>
+                  {f.siteLabel && <p className="truncate text-[11px] text-navy-500">For: {f.siteLabel}</p>}
                   {(f.check?.postcode === "missing" || f.check?.service === "missing") && (
                     <p className="text-[11px] font-semibold text-rose-600">
-                      {f.check.postcode === "missing" ? `Postcode ${jobPostcode} not found in this PDF` : "Doesn't look like this job's certificate type"} — check before sending
+                      {f.check.postcode === "missing" ? (sitePostcodes.length > 1 ? "None of this job's postcodes found in this PDF" : `Postcode ${jobPostcode} not found in this PDF`) : "Doesn't look like this job's certificate type"} — check before sending
                     </p>
                   )}
                   {f.check?.postcode === "ok" && f.check?.service !== "missing" && (

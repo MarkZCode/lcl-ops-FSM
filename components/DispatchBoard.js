@@ -12,6 +12,7 @@ import { UNASSIGNED_ENGINEER } from "@/lib/constants";
 import { fmtTime, gbp, jobTags } from "@/lib/format";
 import { detectConflicts, isFromOutreach } from "@/lib/dispatch";
 import { visitEntries, isVisitConfirmed, isSplit } from "@/lib/visits";
+import { visitPropertyId } from "@/lib/sites";
 import { ukDateTimeToUtcIso } from "@/lib/ukTime";
 import StatusBadge from "./StatusBadge";
 import { jobStage } from "@/lib/stages";
@@ -95,6 +96,8 @@ export default function DispatchBoard({ day }) {
       windowFrom: e.windowFrom,
       windowTo: e.windowTo,
       lineItems: e.lines,
+      // Each visit sits at its own property on a multi-property job.
+      propertyId: visitPropertyId(e.job, e.lines),
       // Composite id so two visits of one job are distinct rows; `jobId`
       // stays the real job for links and drag-and-drop.
       id: e.synthetic ? e.job.id : e.key,

@@ -21,6 +21,7 @@ import {
 } from "@/lib/constants";
 import { gbp, lineTotal, linesTotal, getJobLines, lineGross, jobPayable } from "@/lib/format";
 import { detectConflicts } from "@/lib/dispatch";
+import { parseAddressLine, propertyText } from "@/lib/sites";
 import { ukDateTimeToUtcIso } from "@/lib/ukTime";
 import DurationPicker from "@/components/DurationPicker";
 
@@ -106,6 +107,10 @@ export default function JobModal({ open, onClose, job, defaultClientId, prefillN
   // Changes to the services or price of an existing quote, waiting for a yes.
   const [quoteChanges, setQuoteChanges] = useState(null);
   const [custom, setCustom] = useState(emptyCustom);
+  // Several properties on one job (a portfolio client): per-line property
+  // pickers appear once this is on, or as soon as any line has one.
+  const [siteModeOn, setSiteModeOn] = useState(false);
+  const [bulk, setBulk] = useState({ open: false, code: "GAS", tier: "", text: "" });
   const snapshotRef = useRef(""); // initial form state, to detect unsaved edits
   const initRef = useRef(null);
   const isEdit = Boolean(job);
@@ -174,6 +179,8 @@ export default function JobModal({ open, onClose, job, defaultClientId, prefillN
     setAddingProperty(false);
     setNewProperty({ label: "", postcode: "" });
     setCustom(emptyCustom);
+    setSiteModeOn(false);
+    setBulk({ open: false, code: "GAS", tier: "", text: "" });
     let f;
     if (job) {
       f = {
@@ -359,6 +366,43 @@ export default function JobModal({ open, onClose, job, defaultClientId, prefillN
   const removeLine = (id) =>
     setForm((f) => ({ ...f, lines: f.lines.filter((l) => l.id !== id) }));
 
+  // Point one service line at a property (or a brand-new address).
+  const setLineSite = (id, value) => {
+    if (value === "__new__") return updateLine(id, { siteNew: { label: "", postcode: "" }, propertyId: undefined, siteLabel: undefined });
+    if (!value) return updateLine(id, { propertyId: undefined, siteLabel: undefined, siteNew: undefined });
+    const p = properties.find((x) => x.id === value);
+    updateLine(id, { propertyId: value, siteLabel: p ? propertyText(p) : undefined, siteNew: undefined });
+  };
+
+  // One service across many properties: every pasted address becomes its own line.
+  const bulkRows = bulk.text.split("\n").map(parseAddressLine).filter(Boolean);
+  const addBulkSites = () => {
+    if (!bulkRows.length) return;
+    const s = catalog.find((x) => x.code === bulk.code);
+    const tier = s?.tiers?.find((t) => t.label === bulk.tier) || s?.tiers?.[0];
+    const stamp = Date.now().toString(36);
+    setForm((f) => ({
+      ...f,
+      lines: [
+        ...f.lines,
+        ...bulkRows.map((r, i) => ({
+          id: `ln-${bulk.code}-${stamp}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+          code: bulk.code,
+          name: s ? s.name : bulk.code,
+          unit: tier ? tier.price : s ? s.price : 0,
+          qty: 1,
+          ...(tier ? { tier: tier.label } : {}),
+          ...(bulk.code === "GAS" ? { gasExtra: s?.gasExtra } : {}),
+          siteNew: r,
+        })),
+      ],
+    }));
+    setBulk((b) => ({ ...b, text: "" }));
+    setSiteModeOn(true);
+    toast(`${bulkRows.length} propert${bulkRows.length === 1 ? "y" : "ies"} added — set each one's engineer below`, "info");
+  };
+  const siteMode = siteModeOn || form.lines.some((l) => l.propertyId || l.siteNew);
+
   const addCustomLine = () => {
     const name = custom.name.trim();
     if (!name) return;
@@ -452,6 +496,28 @@ export default function JobModal({ open, onClose, job, defaultClientId, prefillN
       ];
     }
 
+    // Addresses typed against individual lines become real properties on the
+    // client (or match one already on file), so every line ends up pointing
+    // at a property the rest of the app can show, schedule and certify.
+    const newSites = new Map();
+    const sameAddr = (a, b) => (a || "").replace(/\s+/g, "").toLowerCase() === (b || "").replace(/\s+/g, "").toLowerCase();
+    lines = lines.map((l) => {
+      if (!l.siteNew) return l;
+      const { siteNew, ...rest } = l;
+      const label = (siteNew.label || "").trim();
+      const postcode = (siteNew.postcode || "").trim();
+      if (!label && !postcode) return rest;
+      let prop =
+        properties.find((p) => sameAddr(p.label, label || postcode) && (!postcode || !p.postcode || sameAddr(p.postcode, postcode))) ||
+        newSites.get(`${label}|${postcode}`.toLowerCase());
+      if (!prop) {
+        prop = { id: `pr-${Date.now().toString(36)}-${newSites.size}${Math.random().toString(36).slice(2, 4)}`, label: label || postcode, postcode, area: "", beds: 0 };
+        newSites.set(`${label}|${postcode}`.toLowerCase(), prop);
+      }
+      return { ...rest, propertyId: prop.id, siteLabel: propertyText(prop) };
+    });
+    const extraProps = [...newSites.values()];
+
     let clientId = form.clientId;
     let propertyId = form.propertyId;
 
@@ -474,6 +540,7 @@ export default function JobModal({ open, onClose, job, defaultClientId, prefillN
             },
           ]
         : [];
+      properties.push(...extraProps);
       const created = addClient({
         name: newClient.name.trim(),
         phone: newClient.phone.trim(),
@@ -501,29 +568,37 @@ export default function JobModal({ open, onClose, job, defaultClientId, prefillN
         area: "",
         beds: 0,
       };
-      updateClient(client.id, { properties: [...(client.properties || []), created] });
+      updateClient(client.id, { properties: [...(client.properties || []), created, ...extraProps] });
       propertyId = created.id;
+    } else if (extraProps.length && client) {
+      updateClient(client.id, { properties: [...(client.properties || []), ...extraProps] });
     }
 
     // Normalise lines and derive the back-compat fields (services/quantities)
     // that the rest of the app reads.
-    const lineItems = lines.map((l) => ({
-      id: l.id,
-      code: l.code,
-      name: l.name,
-      unit: Number(l.unit) || 0,
-      qty: Math.max(1, Math.round(Number(l.qty) || 1)),
-      ...(l.total != null && l.total !== ""
-        ? { total: Number(l.total) || 0 }
-        : {}),
-      ...(l.engineerId ? { engineerId: l.engineerId } : {}),
-      ...(l.tier ? { tier: l.tier } : {}),
-      // Exact bedroom count within the "1–3 Bedrooms" quoting tier — pay-only,
-      // never shown to the client. See lib/finance.js's rateForLine.
-      ...(l.bedroomCount ? { bedroomCount: Number(l.bedroomCount) } : {}),
-      ...(l.waived ? { waived: true } : {}),
-      ...(Number(l.discount) > 0 ? { discount: Number(l.discount) } : {}),
-    }));
+    // Keep every field already on the line (notes, cancellation details,
+    // property, the gas extra-appliance rate…) and only normalise the ones
+    // this form edits. Rebuilding the line from a fixed list silently
+    // dropped anything not on that list every time services were edited.
+    const lineItems = lines.map((l) => {
+      const { siteNew, ...keep } = l;
+      return {
+        ...keep,
+        id: l.id,
+        code: l.code,
+        name: l.name,
+        unit: Number(l.unit) || 0,
+        qty: Math.max(1, Math.round(Number(l.qty) || 1)),
+        total: l.total != null && l.total !== "" ? Number(l.total) || 0 : undefined,
+        engineerId: l.engineerId || undefined,
+        tier: l.tier || undefined,
+        // Exact bedroom count within the "1–3 Bedrooms" quoting tier — pay-only,
+        // never shown to the client. See lib/finance.js's rateForLine.
+        bedroomCount: l.bedroomCount ? Number(l.bedroomCount) : undefined,
+        waived: l.waived ? true : undefined,
+        discount: Number(l.discount) > 0 ? Number(l.discount) : undefined,
+      };
+    });
     const services = lineItems
       .filter((l) => l.code !== "CUSTOM")
       .map((l) => l.code);
@@ -884,6 +959,64 @@ export default function JobModal({ open, onClose, job, defaultClientId, prefillN
           </div>
         </div>
 
+        {/* Several properties on one job — a portfolio client (e.g. a group of
+            practices plus some rentals). Paste the addresses and each becomes
+            its own service line, with its own engineer, date and certificate. */}
+        <div className="rounded-lg border border-navy-200 bg-white px-3 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-navy-700">
+              Several properties on this job?
+              <span className="ml-1.5 font-normal text-navy-400">each gets its own engineer, date and certificate</span>
+            </p>
+            <div className="flex items-center gap-3">
+              {!siteMode && (
+                <button type="button" className="text-xs font-semibold text-brand-600 hover:underline" onClick={() => setSiteModeOn(true)}>
+                  Set property per service
+                </button>
+              )}
+              <button type="button" className="text-xs font-semibold text-brand-600 hover:underline" onClick={() => setBulk((b) => ({ ...b, open: !b.open }))}>
+                {bulk.open ? "Hide" : "Paste a list of addresses"}
+              </button>
+            </div>
+          </div>
+          {bulk.open && (
+            <div className="mt-2.5 space-y-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <select
+                  className="input h-8 py-0 text-xs"
+                  value={bulk.code}
+                  onChange={(e) => setBulk((b) => ({ ...b, code: e.target.value, tier: "" }))}
+                >
+                  {catalog.filter((c) => !c.addon).map((c) => (
+                    <option key={c.code} value={c.code}>{c.name}</option>
+                  ))}
+                </select>
+                {(() => {
+                  const tiers = catalog.find((c) => c.code === bulk.code)?.tiers;
+                  return tiers ? (
+                    <select className="input h-8 py-0 text-xs" value={bulk.tier || tiers[0].label} onChange={(e) => setBulk((b) => ({ ...b, tier: e.target.value }))}>
+                      {tiers.map((t) => <option key={t.label} value={t.label}>{t.label} · {gbp(t.price)}</option>)}
+                    </select>
+                  ) : <div />;
+                })()}
+              </div>
+              <textarea
+                rows={6}
+                className="input w-full text-xs"
+                placeholder={"One property per line, with its postcode, e.g.\n12 High Street, London, N1 1AA\nUnit 4, Mill Lane, London, E8 3PQ"}
+                value={bulk.text}
+                onChange={(e) => setBulk((b) => ({ ...b, text: e.target.value }))}
+              />
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] text-navy-400">Use this again for a different service (e.g. CP12 for the rentals, CP17 for the practices). You can then set each line&rsquo;s price, engineer and date.</p>
+                <button type="button" className="btn-outline shrink-0 py-1.5 text-xs" disabled={!bulkRows.length} onClick={addBulkSites}>
+                  <FiPlus /> Add {bulkRows.length || ""} line{bulkRows.length === 1 ? "" : "s"}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Editable breakdown: steppers + editable price per line + custom services */}
         <div className="rounded-lg border border-navy-200 bg-navy-50/50 p-3">
           <div className="mb-2 flex items-center justify-between">
@@ -1047,6 +1180,43 @@ export default function JobModal({ open, onClose, job, defaultClientId, prefillN
                     </button>
                     </div>
                     </div>
+
+                    {/* Which property this line is at — only shown once the job
+                        covers more than one. */}
+                    {siteMode && !isAddon && (
+                      <div className="mt-1.5 flex items-start gap-2 pl-1">
+                        <span className="mt-1.5 shrink-0 text-[11px] text-navy-400">Property</span>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <select
+                            className="input h-7 w-full py-0 text-xs"
+                            value={l.siteNew ? "__new__" : l.propertyId || ""}
+                            onChange={(e) => setLineSite(l.id, e.target.value)}
+                          >
+                            <option value="">Same as the job address</option>
+                            {properties.map((p) => (
+                              <option key={p.id} value={p.id}>{propertyText(p)}</option>
+                            ))}
+                            <option value="__new__">A different address…</option>
+                          </select>
+                          {l.siteNew && (
+                            <div className="flex flex-col gap-1 sm:flex-row">
+                              <input
+                                className="input h-7 flex-1 py-0 text-xs"
+                                placeholder="Address"
+                                value={l.siteNew.label}
+                                onChange={(e) => updateLine(l.id, { siteNew: { ...l.siteNew, label: e.target.value } })}
+                              />
+                              <input
+                                className="input h-7 w-full py-0 text-xs sm:w-28"
+                                placeholder="Postcode"
+                                value={l.siteNew.postcode}
+                                onChange={(e) => updateLine(l.id, { siteNew: { ...l.siteNew, postcode: e.target.value } })}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Per-service engineer (only when there are 2+ lines) */}
                     {form.lines.length > 1 && (

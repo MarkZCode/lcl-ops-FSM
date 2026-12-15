@@ -52,6 +52,8 @@ import JobOutcome from "@/components/JobOutcome";
 import Modal from "@/components/Modal";
 import AutoEmailConfirm from "@/components/AutoEmailConfirm";
 import VisitsPanel from "@/components/VisitsPanel";
+import PropertySites from "@/components/PropertySites";
+import { lineWhere } from "@/lib/sites";
 import EngineerBlock from "@/components/EngineerBlock";
 import CertificationPanel from "@/components/CertificationPanel";
 import CancelJobModal from "@/components/CancelJobModal";
@@ -1113,6 +1115,9 @@ export default function JobDetailPage() {
             </div>
           )}
 
+          {/* Every property on a multi-property job, with its engineer, date and certificate. */}
+          <PropertySites job={job} client={client} />
+
           {/* Visits — full width in the main column. */}
           <div id="visits" className="scroll-mt-24">
             <VisitsPanel job={job} onCancelLines={(ids) => setCancelLineIds(ids)} />
@@ -1150,6 +1155,11 @@ export default function JobDetailPage() {
                     <span className="flex min-w-0 flex-wrap items-center gap-2">
                       <FiFileText className={l.cancelled ? "text-navy-300" : "text-brand-500"} />
                       <span className={l.cancelled ? "line-through" : ""}>{l.name}</span>
+                      {lineWhere(job, client, l) && (
+                        <span className="rounded-full bg-navy-100 px-2 py-0.5 text-[11px] font-medium text-navy-600" title={l.siteLabel || ""}>
+                          {lineWhere(job, client, l)}
+                        </span>
+                      )}
                       {l.cancelled && (
                         <span
                           className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700"
