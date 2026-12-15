@@ -19,10 +19,15 @@ import { FiRefreshCw } from "react-icons/fi";
 // half-written job, an open payment modal), and yanking the page out from
 // under someone mid-edit to fix a problem they can't see is worse than the
 // staleness. It offers, and stays out of the way until asked.
-const POLL_MS = 5 * 60 * 1000;
+const POLL_MS = 2 * 60 * 1000;
+// Away from the app this long and back to a newer version → reload straight
+// away. Nothing can be mid-edit after a minute in another app, unless a form
+// or pop-up is still open, in which case the banner offers instead.
+const AWAY_RELOAD_MS = 60 * 1000;
 
 export default function VersionWatcher() {
   const seen = useRef(null);
+  const hiddenAt = useRef(0);
   const [stale, setStale] = useState(false);
 
   useEffect(() => {
@@ -47,16 +52,34 @@ export default function VersionWatcher() {
       }
     };
 
+    const onVisibility = async () => {
+      if (document.hidden) { hiddenAt.current = Date.now(); return; }
+      const away = hiddenAt.current && Date.now() - hiddenAt.current >= AWAY_RELOAD_MS;
+      hiddenAt.current = 0;
+      if (away && seen.current && navigator.onLine) {
+        const busy = document.querySelector('[role="dialog"]') ||
+          /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
+        if (!busy) {
+          try {
+            const res = await fetch("/api/version", { cache: "no-store" });
+            const { id } = res.ok ? await res.json() : {};
+            if (id && id !== seen.current && !cancelled) { window.location.reload(); return; }
+          } catch {}
+        }
+      }
+      check();
+    };
+
     check();
     const t = setInterval(check, POLL_MS);
     // Coming back to the app is the moment a reload costs least, and the most
     // likely moment for a deploy to have happened since you last looked.
-    document.addEventListener("visibilitychange", check);
+    document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", check);
     return () => {
       cancelled = true;
       clearInterval(t);
-      document.removeEventListener("visibilitychange", check);
+      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", check);
     };
   }, [stale]);

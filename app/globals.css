@@ -1641,3 +1641,34 @@ body[data-sheet-open] [data-bottom-nav] {
   .slide-footer > div { width: 100%; }
   .slide-footer .btn { flex: 1 1 auto; min-height: 44px; justify-content: center; }
 }
+
+/* ── Console dark: phones too ────────────────────────────────────────────
+   The phone layer above was an iOS "liquid glass" look — glossy frosted bars,
+   grey-filled buttons and fields. In dark mode the whole app follows the flat
+   console look instead: black, near-black surfaces, hairline edges, no gloss.
+   Kept last so it wins over the phone rules above. */
+.dark .glass-bar,
+html[data-android].dark .glass-bar {
+  background: rgba(10, 10, 11, 0.94);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+html[data-android].dark .glass-bar { background: #0a0a0b; }
+.dark .glass-bar::before { display: none; }
+.dark .glass-pill,
+html[data-android].dark .glass-pill {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+.dark .m-hero {
+  background: var(--surface-card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+}
+.dark .m-hero-chip { background: rgba(74, 222, 128, 0.12); color: var(--pos); }
+@media (max-width: 1023px) {
+  .dark .btn-outline { background-color: #18181b; border-color: rgba(255, 255, 255, 0.08); }
+  .dark .btn-outline:hover { background-color: #1f1f23; border-color: rgba(255, 255, 255, 0.12); }
+  .dark .input { background-color: #111113; border-color: rgba(255, 255, 255, 0.10); }
+}
