@@ -115,15 +115,20 @@ export default function JobsPage() {
   useEffect(() => {
     if (!supabase) return;
     let off = false;
-    supabase.from("tasks").select("data").then(({ data }) => {
-      if (off) return;
-      const m = new Map();
-      for (const r of data || []) {
-        const t = r.data;
-        if (t && t.status !== "done" && t.linkedTo?.kind === "job" && t.assigneeName && !m.has(t.linkedTo.id)) m.set(t.linkedTo.id, t.assigneeName);
-      }
-      setOwners(m);
-    }).catch(() => {});
+    // Only open job tasks, only the two fields used — the whole tasks table was
+    // 1.3MB per visit and capped at 1,000 rows, so most owners never showed.
+    supabase
+      .from("tasks")
+      .select("jobId:data->linkedTo->>id, who:data->>assigneeName")
+      .or("data->>status.is.null,data->>status.neq.done")
+      .eq("data->linkedTo->>kind", "job")
+      .then(({ data }) => {
+        if (off) return;
+        const m = new Map();
+        for (const r of data || []) if (r.jobId && r.who && !m.has(r.jobId)) m.set(r.jobId, r.who);
+        setOwners(m);
+      })
+      .catch(() => {});
     return () => { off = true; };
   }, []);
 
