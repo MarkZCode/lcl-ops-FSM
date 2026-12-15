@@ -50,7 +50,13 @@ export default function JobAttachments({ job, onSave }) {
         setError(`"${file.name}" is too large (max 9 MB).`);
         continue;
       }
-      const up = await uploadFile(file, `jobs/${job.id}`);
+      let up;
+      try {
+        up = await uploadFile(file, `jobs/${job.id}`);
+      } catch (err) {
+        setError(err.message);
+        continue;
+      }
       // Does this PDF belong to this job? (postcode + certificate type)
       let check = null;
       if (file.type === "application/pdf") {

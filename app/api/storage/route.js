@@ -26,6 +26,29 @@ export async function POST(request) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   const { base64, filename, contentType, folder } = body || {};
+
+  // Preferred path: hand back a one-time signed upload link so the browser
+  // sends the file straight to Storage. Going through this route as base64
+  // hits Vercel's 4.5MB request cap at ~3.3MB of file, and the old client
+  // then stored the whole file inside the job record instead.
+  if (body?.signed) {
+    if (!filename) return NextResponse.json({ error: "Missing filename" }, { status: 400 });
+    if (folder && /[\\/]\.\.|^\.\.|[\\/]\.\.[\\/]/.test(folder)) {
+      return NextResponse.json({ error: "Invalid folder name" }, { status: 400 });
+    }
+    if (Number(body.size) > MAX_UPLOAD_BYTES) {
+      return NextResponse.json({ error: "File too large (max 9 MB)" }, { status: 413 });
+    }
+    const safeName = String(filename).replace(/[^a-zA-Z0-9._-]/g, "_");
+    const signedPath = `${folder || "jobs"}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}`;
+    const { data: signed, error: signErr } = await supabaseAdmin.storage
+      .from(JOB_FILES_BUCKET)
+      .createSignedUploadUrl(signedPath);
+    if (signErr) return NextResponse.json({ error: signErr.message }, { status: 500 });
+    const { data: pub } = supabaseAdmin.storage.from(JOB_FILES_BUCKET).getPublicUrl(signedPath);
+    return NextResponse.json({ bucket: JOB_FILES_BUCKET, path: signedPath, token: signed.token, url: pub.publicUrl });
+  }
+
   if (!base64 || !filename) {
     return NextResponse.json({ error: "Missing base64 or filename" }, { status: 400 });
   }

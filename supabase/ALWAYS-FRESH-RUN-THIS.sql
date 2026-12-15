@@ -52,6 +52,12 @@ begin
   end loop;
 end $$;
 
+-- Lets the app confirm this script has been run before it relies on
+-- "changed since" queries instead of full downloads.
+create or replace function public.lcl_fresh_ready()
+returns boolean language sql stable as $$ select true $$;
+grant execute on function public.lcl_fresh_ready() to authenticated;
+
 -- Check: every table listed should show the trigger.
 select event_object_table as table_with_trigger
 from information_schema.triggers
