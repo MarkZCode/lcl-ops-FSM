@@ -50,9 +50,6 @@ function adaptLead(l) {
 function AgentsInner() {
   const ask = useConfirm();
   const { agents, upsertAgent, updateAgent, logAgentContact, removeAgent, unpromoteAgent, clearAgents, importColdLeads, email, templates, prospects, coldLeads , requestBigTables } = useStore();
-  // This page reads the big prospect/lead tables, so ask for them. Pages
-  // that don't never download them — see requestBigTables in lib/store.
-  useEffect(() => { requestBigTables(); }, [requestBigTables]);
   const { can } = useAuth();
 
   // Managed = native portfolio relationships (manual Add OR promoted from a prospect / lead).
@@ -64,6 +61,11 @@ function AgentsInner() {
   // letting-agents that surface from Prospects / Leads. Derived tabs are a live
   // read of those slices — nothing is copied until you Promote.
   const [sourceTab, setSourceTab] = useState("managed");
+  // The big prospect/lead tables are only fetched when their tab is opened —
+  // the Managed tab (the default) never needs them.
+  useEffect(() => {
+    if (sourceTab === "prospects" || sourceTab === "leads") requestBigTables(sourceTab);
+  }, [sourceTab, requestBigTables]);
   const fromProspects = useMemo(() => prospects.filter((p) => p.isAgent).map(adaptProspect), [prospects]);
   const fromLeads = useMemo(() => coldLeads.filter((l) => AGENT_LEAD_SEGMENTS.includes(l.segment)).map(adaptLead), [coldLeads]);
   const promotedOrigins = useMemo(() => new Set(agents.map((a) => a.originId).filter(Boolean)), [agents]);

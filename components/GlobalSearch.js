@@ -9,7 +9,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LuSearch, LuLoader } from "react-icons/lu";
+import { LuSearch } from "react-icons/lu";
 import { useStore } from "@/lib/store";
 import { globalSearch } from "@/lib/search";
 
@@ -26,7 +26,6 @@ export default function GlobalSearch({ className = "", placeholder = "Search any
   const router = useRouter();
   const {
     jobs, clients, engineers, prospects, coldLeads, recruits, clientById,
-    prospectsReady, coldLeadsReady, requestBigTables,
   } = useStore();
 
   const [q, setQ] = useState("");
@@ -106,7 +105,8 @@ export default function GlobalSearch({ className = "", placeholder = "Search any
   };
 
   const showPanel = open && debounced.trim().length >= 2;
-  const stillLoading = !prospectsReady || !coldLeadsReady;
+  // Search never downloads prospects/leads (~37MB) itself — it includes them
+  // only once they're already on this device from their own pages.
   let cursor = -1;
 
   return (
@@ -123,7 +123,6 @@ export default function GlobalSearch({ className = "", placeholder = "Search any
           const val = e.target.value;
           setQ(val);
           setOpen(true);
-          if (val.trim().length >= 2) requestBigTables();
         }}
         onFocus={() => { setOpen(true); }}
         onKeyDown={onKeyDown}
@@ -146,17 +145,11 @@ export default function GlobalSearch({ className = "", placeholder = "Search any
               <p className="text-sm text-navy-500">
                 Nothing matches &ldquo;{debounced.trim()}&rdquo;.
               </p>
-              {stillLoading && (
-                <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-navy-400">
-                  <LuLoader className="h-3 w-3 animate-spin" /> Prospects and leads are still loading — try again in a moment.
-                </p>
-              )}
             </div>
           ) : (
             <>
               <p className="border-b border-navy-100 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-navy-500">
                 {results.total} match{results.total === 1 ? "" : "es"}
-                {stillLoading && " · prospects/leads still loading"}
               </p>
               {results.groups.map((g) => (
                 <div key={g.key}>

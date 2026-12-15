@@ -7,6 +7,7 @@ import Link from "next/link";
 import { FiPlus, FiEdit2, FiTrash2, FiPhone, FiMail, FiMapPin, FiUser, FiExternalLink, FiUserCheck, FiDollarSign, FiArrowRight } from "react-icons/fi";
 import { FaHardHat } from "react-icons/fa";
 import { useStore } from "@/lib/store";
+import { supabase } from "@/lib/supabase";
 import { gbp } from "@/lib/format";
 import { jobFinancials } from "@/lib/finance";
 import PageHeader from "@/components/PageHeader";
@@ -43,7 +44,7 @@ export default function EngineersPage() {
 
 function EngineersInner() {
   const ask = useConfirm();
-  const { engineers, removeEngineer, jobs, coldLeads, recruits, addEngineer, updateColdLead, requestBigTables } = useStore();
+  const { engineers, removeEngineer, jobs, recruits, addEngineer } = useStore();
   const [addOpen, setAddOpen] = useState(false);
   const [editEng, setEditEng] = useState(null);
   const [profileEng, setProfileEng] = useState(null);
@@ -63,23 +64,30 @@ function EngineersInner() {
   }, [engParams, engineers]);
   const [prefillFromLead, setPrefillFromLead] = useState(null);
 
-  // The cold-leads table (~42k rows / ~25MB over ~25 paginated requests) is
-  // ONLY needed to build the applicants list on the Sourcing tab. Requesting it
-  // on mount meant simply opening Engineers — which lands on Roster — spent
-  // its first seconds downloading and parsing 25MB the visible tab never
-  // touches. Now it's fetched the moment Sourcing is actually opened, so the
-  // roster and payments tabs cost nothing.
+  // Engineer recruitment applicants = recruit leads past the 'new' stage,
+  // excluding do-not-contact, most-recently-contacted first. Asked of the
+  // database directly when Sourcing opens — downloading the whole leads table
+  // (~42k rows / ~25MB) to find these was the old way.
+  const [applicants, setApplicants] = useState([]);
   useEffect(() => {
-    if (tab === "sourcing") requestBigTables("leads");
-  }, [tab, requestBigTables]);
-
-  // Engineer recruitment applicants = recruit cold leads past the 'new' stage,
-  // excluding do-not-contact. Sorted most-recently-contacted first.
-  const applicants = useMemo(() => {
-    return (coldLeads || [])
-      .filter((l) => l.segment === "engineer_recruit" && l.stage && l.stage !== "new" && l.stage !== "dnc")
-      .sort((a, b) => new Date(b.lastContactedAt || 0) - new Date(a.lastContactedAt || 0));
-  }, [coldLeads]);
+    if (tab !== "sourcing" || !supabase) return;
+    let off = false;
+    supabase
+      .from("leads")
+      .select("id, data")
+      .eq("data->>segment", "engineer_recruit")
+      .not("data->>stage", "in", "(new,dnc)")
+      .then(({ data }) => {
+        if (off) return;
+        setApplicants(
+          (data || [])
+            .map((r) => ({ ...r.data, id: r.id }))
+            .filter((l) => l.stage)
+            .sort((a, b) => new Date(b.lastContactedAt || 0) - new Date(a.lastContactedAt || 0))
+        );
+      });
+    return () => { off = true; };
+  }, [tab]);
 
   const promoteToEngineer = (lead) => {
     // Prefills the EngineerModal with the lead's contact details so the user
@@ -101,7 +109,10 @@ function EngineersInner() {
   // to "won" so it drops out of the applicants list.
   const onEngineerSaved = () => {
     if (prefillFromLead?.__sourceLeadId) {
-      updateColdLead(prefillFromLead.__sourceLeadId, { stage: "won" });
+      const id = prefillFromLead.__sourceLeadId;
+      const lead = applicants.find((l) => l.id === id);
+      if (lead) supabase.from("leads").upsert({ id, data: { ...lead, stage: "won" } }).then(() => {});
+      setApplicants((prev) => prev.filter((l) => l.id !== id));
       toast.success("Engineer onboarded — lead marked complete");
     }
     setPrefillFromLead(null);
