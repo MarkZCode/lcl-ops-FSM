@@ -18,6 +18,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin, requireUser } from "@/lib/supabaseAdmin";
 import { rateLimitOr429, LIMITS } from "@/lib/rateLimit";
+import { resendConfigured } from "@/lib/emailProviders";
 
 export const runtime = "nodejs";
 
@@ -38,6 +39,18 @@ const MAX_DAYS_AHEAD = 90;
 // short enough that quarterly renewal cycles are respected.
 const DEDUP_WINDOW_DAYS = 45;
 const SKIP_STAGES = new Set(["dnc", "won", "booked", "lost"]);
+
+// Which send day (0 = today) the idx-th email lands on. With a warm-up ramp
+// the daily size starts small and grows (e.g. 10, 15, 20 … up to perDay) so a
+// new sending address builds reputation instead of blasting out cold.
+function dayOf(idx, perDay, rampStart, rampStep) {
+  let day = 0, left = idx;
+  for (;;) {
+    const cap = rampStep > 0 ? Math.min(perDay, rampStart + rampStep * day) : perDay;
+    if (left < cap) return { day, pos: left };
+    left -= cap; day++;
+  }
+}
 
 // n-th weekday send slot (09:00 UTC) after today; n=0 means "now".
 function slotMs(dayIdx, now) {
@@ -194,12 +207,23 @@ export async function POST(request) {
   // every existing caller keeps working unchanged) or "resend" (bulk/cold
   // outreach, isolated from Gmail's reputation). Chases inherit the same
   // provider/identity as their primary further down.
+  // Cold/agent outreach must NEVER silently fall back to the main Gmail
+  // mailbox (that is the one clients' mail depends on) — refuse instead.
+  if (body?.provider === "resend" && !resendConfigured()) {
+    return NextResponse.json({
+      error: "Cold outreach is set to send from the separate outreach domain, but Resend isn't set up yet (RESEND_API_KEY missing). Nothing was queued.",
+      resendNotConfigured: true,
+    }, { status: 409 });
+  }
   const provider = body?.provider === "resend" ? "resend" : "main";
   const identity = body?.identity || null;
   const dripSeconds = Math.max(1, Number(body?.dripSeconds) || DEFAULT_DRIP_SECONDS);
   // Optional daily pacing: first `perDay` go out now, the next `perDay` on the
   // next weekday at 09:00 UTC, and so on. 0 / absent = everything now.
   const perDay = Math.max(0, Math.min(400, Math.floor(Number(body?.perDay) || 0)));
+  const rampStart = Math.max(1, Math.min(perDay || 1, Math.floor(Number(body?.rampStart) || perDay || 1)));
+  const rampStep = Math.max(0, Math.min(200, Math.floor(Number(body?.rampStep) || 0)));
+  const coldSpread = body?.provider === "resend";
   const chase = body?.chase || {};
   const chaseEnabled = !!chase?.enabled;
   const chaseDays = Math.max(1, Math.min(MAX_DAYS_AHEAD, Number(chase?.delayDays) || 3));
@@ -306,9 +330,12 @@ export async function POST(request) {
     if (!primariesAlreadySent) {
       // Primary scheduled `dripSeconds * dripIdx` from now. First goes out
       // right away (the enqueue endpoint kicks the processor immediately).
-      primaryTs = perDay
-        ? slotMs(Math.floor(dripIdx / perDay), now) + (dripIdx % perDay) * dripSeconds * 1000
-        : now + dripIdx * dripSeconds * 1000;
+      if (perDay) {
+        const { day, pos } = dayOf(dripIdx, perDay, rampStart, rampStep);
+        // Cold sends are spread through the morning (≈90s apart) instead of
+        // fired as one burst — bursts are what spam filters notice.
+        primaryTs = slotMs(day, now) + pos * (coldSpread ? 90_000 : dripSeconds * 1000);
+      } else primaryTs = now + dripIdx * dripSeconds * 1000;
       dripIdx++;
       primaryId = makeQueueId();
 

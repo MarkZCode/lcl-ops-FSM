@@ -16,6 +16,7 @@ import Modal from "./Modal";
 import { toast } from "@/lib/toast";
 import { supabase } from "@/lib/supabase";
 import { DEFAULT_SEGMENT, segmentMeta } from "@/lib/cold-leads";
+import { AGENT_SUBJECT, AGENT_BODY, AGENT_CHASE_SUBJECT, AGENT_CHASE_BODY } from "@/lib/agentOutreach";
 import { EMAIL_PROVIDERS } from "@/lib/emailProviders";
 import { useConfirm } from "@/components/ConfirmProvider";
 
@@ -41,52 +42,8 @@ const BIG_BATCH_THRESHOLD = 100; // confirm before firing more than this
 // reference what we actually do day-to-day, and close with a concrete CTA
 // (reply with a property count / postcode / job spec — not "happy to chat").
 const TEMPLATES = {
-  letting_agent: {
-    subject: "Compliance backup for your branch — Gas, EICR, EPC (London)",
-    body:
-      "Hi {{name}},\n\n" +
-      "I'm Lisa from {{company}}. I'm not looking to replace whoever you already use for compliance — " +
-      "I just wanted to put our details in front of you as a reliable backup option.\n\n" +
-      "We cover Gas Safety (CP12), EICRs, EPCs and Fire Risk Assessments across all 32 London boroughs, " +
-      "and we specialise in fast turnaround: same-day or next-day slots for urgent jobs, overflow " +
-      "work, and situations where your usual contractor isn't available.\n\n" +
-      "A lot of the agencies we work with just keep our number saved and call us when they need a " +
-      "quick cert sorted — no contract, no commitment required.\n\n" +
-      "Worth keeping our details handy? Happy to send our trade pricing if useful.\n\n" +
-      "Kind regards,\nLisa\n{{company}}",
-    chaseSubject: "Quick follow-up — compliance backup for your branch",
-    chaseBody:
-      "Hi {{name}},\n\n" +
-      "It's Lisa from {{company}} — just following up on my note last week.\n\n" +
-      "No pressure at all. We're just here as a fast, dependable backup for urgent jobs or when your " +
-      "usual contact can't get out quickly — Gas Safety, EICR, EPC, FRA, same-day turnaround " +
-      "wherever possible.\n\n" +
-      "If it's useful I can send our trade price list. Just reply here.\n\n" +
-      "Kind regards,\nLisa\n{{company}}",
-  },
-  estate_agent: {
-    subject: "Compliance backup for your branch — fast certs, all London",
-    body:
-      "Hi {{name}},\n\n" +
-      "I'm Lisa from {{company}}. I know most branches already have contractors they rely on — " +
-      "I'm not looking to change that.\n\n" +
-      "We work with estate and letting branches across London as a backup option: urgent Gas Safety, " +
-      "EICR, EPC or FRA where the usual contractor can't get out in time, a cert needed before " +
-      "a let can proceed, overflow when you're busy. Same-day or next-day slots, certificate " +
-      "issued same day wherever possible.\n\n" +
-      "A lot of agents just keep our number saved and call when they need something sorted quickly. " +
-      "No contract, no volume commitment.\n\n" +
-      "Worth keeping our details? Happy to send trade pricing.\n\n" +
-      "Kind regards,\nLisa\n{{company}}",
-    chaseSubject: "Re: Compliance backup — {{company}}",
-    chaseBody:
-      "Hi {{name}},\n\n" +
-      "It's Lisa from {{company}} — following up on my note last week.\n\n" +
-      "If there's ever a cert needed urgently — Gas Safety, EICR, EPC, FRA — we can usually get " +
-      "someone out same day or next day and have the certificate issued the same day too.\n\n" +
-      "Happy to send our trade price list if that's useful. Just reply here.\n\n" +
-      "Kind regards,\nLisa\n{{company}}",
-  },
+  letting_agent: { subject: AGENT_SUBJECT, body: AGENT_BODY, chaseSubject: AGENT_CHASE_SUBJECT, chaseBody: AGENT_CHASE_BODY },
+  estate_agent: { subject: AGENT_SUBJECT, body: AGENT_BODY, chaseSubject: AGENT_CHASE_SUBJECT, chaseBody: AGENT_CHASE_BODY },
   residential: {
     subject: "Landlord compliance certs — Gas, EICR, EPC, FRA",
     body:
@@ -207,6 +164,11 @@ export default function CampaignBuilder({ open, onClose, recipients, segment, em
   // Default OFF — see note in ProspectCampaign.js. The pre-R1 false-positive
   // "lastContactedAt" stamps would otherwise hide every real prospect.
   const [skipContacted, setSkipContacted] = useState(false);
+  // Paced (server-queued) sending — the safe way to email thousands without
+  // landing in spam: small daily batches, warming up, spread through the morning.
+  const [perDay, setPerDay] = useState(emailProvider === "resend" ? 40 : 30);
+  const [rampStart, setRampStart] = useState(10);
+  const [rampStep, setRampStep] = useState(emailProvider === "resend" ? 5 : 0);
   const [chaseOn, setChaseOn] = useState(true);
   const [chaseDays, setChaseDays] = useState(seg.cadence === "heavy" ? 3 : 5);
   const [chaseSubject, setChaseSubject] = useState(defaults.chaseSubject);
@@ -265,9 +227,13 @@ export default function CampaignBuilder({ open, onClose, recipients, segment, em
   }, [open, progress, emailProvider]);
 
   const eligible = useMemo(() => {
+    const seen = new Set();
     return (recipients || []).filter((l) => {
       if (channel === "email") {
         if (!l.email || !/@/.test(l.email)) return false;
+        const k = l.email.trim().toLowerCase();
+        if (seen.has(k)) return false; // one email per address
+        seen.add(k);
       } else if (channel === "ai_call") {
         if (!l.phone) return false;
       }
@@ -406,8 +372,69 @@ export default function CampaignBuilder({ open, onClose, recipients, segment, em
     }
   };
 
+  // Server-queued, paced send for anything bigger than a hand-picked list.
+  const sendQueued = async () => {
+    setSending(true);
+    setProgress({ sent: 0, failed: 0, total: eligible.length, scheduled: 0 });
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess.session?.access_token || "";
+      const opt = { company: email?.fromName, segment: seg.code };
+      const primaries = eligible.map((l) => ({
+        prospectId: l.id,
+        toEmail: l.email,
+        subject: mergeFields(subject, l, opt),
+        body: withSignature(mergeFields(body, l, opt), email?.signature),
+        data: {
+          __chaseSubject: mergeFields(chaseSubject, l, opt),
+          __chaseBody: withSignature(mergeFields(chaseBody, l, opt), email?.signature),
+        },
+      }));
+      const res = await fetch("/api/campaigns/enqueue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          campaignLabel: effectiveLabel,
+          primaries,
+          fromName: email?.fromName,
+          replyTo: email?.replyTo,
+          bcc: bccSelf ? email?.fromEmail : null,
+          provider: emailProvider,
+          identity: emailIdentity,
+          perDay: Number(perDay) || 0,
+          rampStart: Number(rampStart) || 0,
+          rampStep: Number(rampStep) || 0,
+          chase: chaseOn && chaseSubject.trim() && chaseBody.trim()
+            ? { enabled: true, delayDays: Number(chaseDays) || 3, subjectTemplate: "{{__chaseSubject}}", bodyTemplate: "{{__chaseBody}}" }
+            : { enabled: false },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        toast.error(data?.error || "Couldn't queue the campaign.");
+        setSending(false);
+        return;
+      }
+      setProgress({ sent: data.primaries ?? eligible.length, failed: 0, total: eligible.length, scheduled: data.chases || 0 });
+      setSending(false);
+      setSentOnce(true);
+      toast.success(`Queued ${data.primaries ?? eligible.length}${data.chases ? ` + ${data.chases} follow-ups` : ""}, sent in paced daily batches. You can close this.`);
+    } catch {
+      toast.error("Couldn't queue the campaign.");
+      setSending(false);
+    }
+  };
+
   const send = async () => {
     if (channel === "ai_call") return sendCalls();
+    if (channel === "email" && eligible.length > 10 && !sending && !sentOnce) {
+      if (!eligible.length) return;
+      if (!testOk) {
+        const proceed = await ask(`You haven't run a TEST yet. Queue ${eligible.length} emails anyway?`);
+        if (!proceed) return;
+      }
+      return sendQueued();
+    }
     if (sending || sentOnce) return; // already run (or mid-run) — refuse a second fire
     if (!eligible.length) { toast.error("No eligible recipients"); return; }
     if (!testOk) {
@@ -732,6 +759,24 @@ export default function CampaignBuilder({ open, onClose, recipients, segment, em
             <p className="mt-2 text-xs text-navy-500 dark:text-slate-400">
               First {Math.min(eligible.length, Number(callCap) || DEFAULT_CALL_CAP)} eligible leads are queued.
               Calls fire one at a time at {(CALL_DELAY_MS / 1000).toFixed(0)}s intervals so Vapi handles the load.
+            </p>
+          </div>
+        )}
+
+        {channel === "email" && eligible.length > 10 && (
+          <div className="rounded-xl border border-navy-200 p-3 text-sm dark:border-white/10">
+            <div className="font-semibold text-navy-800 dark:text-slate-100">Paced sending (keeps you out of spam)</div>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-navy-600 dark:text-slate-300">
+              Up to
+              <input type="number" min="1" max="400" value={perDay} onChange={(e) => setPerDay(Number(e.target.value) || 0)} className="input w-16 py-1 text-center" />
+              a day · start at
+              <input type="number" min="1" max="400" value={rampStart} onChange={(e) => setRampStart(Number(e.target.value) || 0)} className="input w-16 py-1 text-center" />
+              and add
+              <input type="number" min="0" max="200" value={rampStep} onChange={(e) => setRampStep(Number(e.target.value) || 0)} className="input w-16 py-1 text-center" />
+              each weekday (0 = no warm-up)
+            </div>
+            <p className="mt-1 text-xs text-navy-500 dark:text-slate-400">
+              First batch goes out now, later batches each weekday at 09:00. Your list is queued once and sends itself, so you can close this.
             </p>
           </div>
         )}

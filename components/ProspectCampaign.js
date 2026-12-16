@@ -5,6 +5,7 @@ import { FiMail, FiSend, FiX, FiAlertTriangle, FiCheckCircle } from "react-icons
 import Modal from "./Modal";
 import { toast } from "@/lib/toast";
 import { supabase } from "@/lib/supabase";
+import { AGENT_SUBJECT, AGENT_BODY, AGENT_CHASE_SUBJECT, AGENT_CHASE_BODY } from "@/lib/agentOutreach";
 import { serviceLabel, suggestedPrice, nextRenewalDue, greetingName } from "@/lib/prospects";
 
 // Server-side cap (mirror of /api/send-email DAILY_CAP) — we cap at 400 to
@@ -114,6 +115,7 @@ const GENERAL_OFFER_CHASE_BODY =
   "Kind regards,\nLisa\n{{company}}";
 
 export default function ProspectCampaign({ open, onClose, recipients, email, onLog, title = "Renewal campaign · Prospects" }) {
+  const agentMode = (recipients || []).length > 0 && (recipients || []).every((p) => p.isAgent === true);
   const [subject, setSubject] = useState(DEFAULT_SUBJECT);
   const [body, setBody] = useState(DEFAULT_BODY);
   const [uplift, setUplift] = useState(0);
@@ -213,7 +215,12 @@ export default function ProspectCampaign({ open, onClose, recipients, email, onL
       const codes = (p.services?.length ? p.services : [p.primaryService]).filter(Boolean);
       return codes.some((c) => /EICR|FRA|FIRE/i.test(String(c)));
     });
-    if (isGeneralOffer) {
+    if (agentMode) {
+      setSubject(AGENT_SUBJECT);
+      setBody(AGENT_BODY);
+      setChaseSubject(AGENT_CHASE_SUBJECT);
+      setChaseBody(AGENT_CHASE_BODY);
+    } else if (isGeneralOffer) {
       setSubject(GENERAL_OFFER_SUBJECT);
       setBody(GENERAL_OFFER_BODY);
       setChaseSubject(GENERAL_OFFER_CHASE_SUBJECT);
@@ -234,7 +241,7 @@ export default function ProspectCampaign({ open, onClose, recipients, email, onL
       setChaseSubject(DEFAULT_CHASE_SUBJECT);
       setChaseBody(DEFAULT_CHASE_BODY);
     }
-  }, [open, recipients]);
+  }, [open, recipients, agentMode]);
 
   // The override is only offered at all for a small, hand-picked list — a
   // real bulk send never qualifies, so there's no way to "accidentally"
@@ -243,11 +250,15 @@ export default function ProspectCampaign({ open, onClose, recipients, email, onL
 
   // Eligible = has an email, not DNC/won, not already contacted — unless the
   // operator explicitly opted into resending to this specific small list.
+  // A selection made up entirely of letting/estate agents gets the agent
+  // onboarding email. In a mixed selection agents are left out — they're
+  // chased separately with their own wording, never the landlord email.
   const eligible = useMemo(() => {
     const allowContacted = overrideContacted && canOverrideContacted;
     const seen = new Set(); // one email per person, even if they own several properties
     return (recipients || []).filter((p) => {
       if (!p.contactEmail || !/@/.test(p.contactEmail)) return false;
+      if (!agentMode && p.isAgent === true) return false;
       if (p.stage === "dnc" || p.stage === "won") return false;
       if (!allowContacted && p.lastContactedAt) return false;
       const k = p.contactEmail.trim().toLowerCase();
@@ -255,7 +266,7 @@ export default function ProspectCampaign({ open, onClose, recipients, email, onL
       seen.add(k);
       return true;
     });
-  }, [recipients, overrideContacted, canOverrideContacted]);
+  }, [recipients, overrideContacted, canOverrideContacted, agentMode]);
 
   // Breakdown of WHY the excluded ones were excluded — shown before send so
   // the "X eligible" number is auditable instead of a black box. This is
