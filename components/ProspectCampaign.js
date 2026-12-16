@@ -13,42 +13,24 @@ import { serviceLabel, suggestedPrice, nextRenewalDue, greetingName } from "@/li
 const DAILY_CAP = 400;
 const SEND_DELAY_MS = 1500; // throttle so Gmail doesn't flag the burst as spam
 
-const DEFAULT_SUBJECT = "Is the {{service}} at {{address}} up to date?";
+// ONE wording for every job year (2025, 2024, 2023…) and every service.
+// House rule: never imply we did the last certificate or hold their record —
+// we are simply checking in, offering the services, and happy to get them
+// sorted so they don't face a fine. No "I noticed", no renewal date, no
+// "before it lapses".
+const DEFAULT_SUBJECT = "Checking in on the {{certShort}} for {{address}}";
 const DEFAULT_BODY =
   "Hi {{name}},\n\n" +
-  "This is Lisa from Landlord Compliance London. I noticed the {{service}} at {{address}} " +
-  "may be coming up for renewal — I wanted to get in touch before it lapses.\n\n" +
-  "{{gasNote}}We cover the full range of compliance certs across London — Gas Safety (CP12), EICR, EPC, " +
-  "FRA, PAT and Fire Alarm servicing — and can usually get an engineer out within 24–48 hours, " +
-  "with the signed certificate emailed over the same day.\n\n" +
-  "If you'd like a fixed quote or to get it booked in, just reply to this email or call us on " +
-  "07426 409342 and we'll arrange a time that works around the tenant.\n\n" +
+  "This is Lisa from Landlord Compliance London. I'm just checking in to see whether the {{certName}} for {{address}} is up to date.\n\n" +
+  "{{cycleNote}} We'd love to help get you sorted so you don't have to worry about that.\n\n" +
+  "We cover Gas Safety (CP12), EICR, EPC, Fire Risk Assessments, PAT and Fire Alarm servicing across London, with 100% certified engineers, a visit usually within the week, and the signed certificate sent within 24 hours.\n\n" +
+  "If you'd like a fixed quote or to get it booked in, just reply to this email or call us on 07426 409342.\n\n" +
   "Kind regards,\nLisa\n{{company}}";
 
-const LONG_CYCLE_SUBJECT = "Is the {{service}} at {{address}} up to date?";
-const LONG_CYCLE_BODY =
-  "Hi {{name}},\n\n" +
-  "This is Lisa from Landlord Compliance London. It looks like the {{service}} at {{address}} may be due for renewal, so I wanted to reach out in case it's on your to-do list.\n\n" +
-  "{{gasNote}}If anything needs to be changed, fixed, or if a new inspection needs to be done, we can get it covered for you. Other than that, if a Gas Safety (CP12), EPC, PAT or any other service is needed, we've got you covered.\n\n" +
-  "Our engineers are 100% certified, and we can usually book you in within the same week. We also deliver the signed certificate within 24 hours of the visit.\n\n" +
-  "If you'd like a fixed quote or to get it booked in, just reply to this email or call us on " +
-  "07426 409342.\n\n" +
-  "Kind regards,\nLisa\n{{company}}";
-
-// For prospects whose last job on file is 2+ years stale (2024, 2023, 2022…
-// against the current 2026), the DEFAULT/LONG_CYCLE copy's "coming up for
-// renewal" framing gets less credible the older the data is — we genuinely
-// don't know the property's current status that far out. Softer, service-
-// agnostic check-in copy instead: note what's on file, offer to help keep
-// things compliant, no claim about exact timing or that we personally did
-// the original work.
-const STALE_SUBJECT = "Is the {{service}} at {{address}} up to date?";
-const STALE_BODY =
-  "Hi {{name}},\n\n" +
-  "This is Lisa from Landlord Compliance London. I'm getting in touch to make sure the {{service}} at {{address}} is up to date and the property is fully compliant.\n\n" +
-  "If it's due for renewal, or if anything needs fixing, updating, or a new inspection, we're happy to help get it sorted — we cover Gas Safety Certificates (CP12), EICR, EPC, Fire Risk Assessments, PAT Testing and Fire Alarm/Emergency Lighting servicing across London.\n\n" +
-  "If you'd like a fixed quote or to get anything booked in, just reply to this email or call us on 07426 409342.\n\n" +
-  "Kind regards,\nLisa\n{{company}}";
+const LONG_CYCLE_SUBJECT = DEFAULT_SUBJECT;
+const LONG_CYCLE_BODY = DEFAULT_BODY;
+const STALE_SUBJECT = DEFAULT_SUBJECT;
+const STALE_BODY = DEFAULT_BODY;
 
 const GENERAL_OFFER_SUBJECT = "Compliance services for your property at {{address}}";
 const GENERAL_OFFER_BODY =
@@ -64,6 +46,24 @@ const GENERAL_OFFER_BODY =
   "If you'd like a fixed quote or to get anything booked in, just reply to this email or call us on 07426 409342.\n\n" +
   "Kind regards,\nLisa\n{{company}}";
 
+const CERT_SHORT = { GAS: "gas safety certificate", EICR: "EICR", FRA: "fire risk assessment" };
+const CERT_LONG = { GAS: "gas safety certificate (CP12)", EICR: "EICR (electrical safety report)", FRA: "fire risk assessment" };
+const CYCLE = {
+  GAS: "Gas Safety Certificates need renewing every 12 months, and landlords can face fines if one is missing or out of date.",
+  EICR: "An EICR is normally needed every 5 years, and landlords can face fines if one is missing or out of date.",
+  FRA: "Fire risk assessments need to be kept current and reviewed regularly, and landlords can face fines if one is missing or out of date.",
+};
+const joinAnd = (a) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}` : a[0] || "");
+function certList(p, kind) {
+  const map = kind === "short" ? CERT_SHORT : CERT_LONG;
+  const out = (p.services || []).map((c) => map[c] || serviceLabel(c));
+  return joinAnd([...new Set(out)]) || "compliance certificates";
+}
+function cycleNote(p) {
+  const out = [...new Set((p.services || []).map((c) => CYCLE[c]).filter(Boolean))];
+  return out.length ? out.join(" ") : "Landlords can face fines if a compliance certificate is missing or out of date.";
+}
+
 function mergeFields(tpl, p, { upliftPct, company }) {
   const due = nextRenewalDue(p);
   const sp = suggestedPrice(p, upliftPct);
@@ -72,6 +72,9 @@ function mergeFields(tpl, p, { upliftPct, company }) {
     name: greetingName(p),
     gasNote: (p.services || []).includes("GAS") ? "Gas Safety Certificates need renewing every 12 months, so you might want to get that checked and booked in.\n\n" : "",
     service,
+    certShort: certList(p, "short"),
+    certName: certList(p, "long"),
+    cycleNote: cycleNote(p),
     address: p.address || "your property",
     lastDone: p.jobDate || "last year",
     renewal: due ? ` around ${due.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : "",
@@ -89,28 +92,18 @@ function mergeFields(tpl, p, { upliftPct, company }) {
 // EICR/FRA check-in, the soft stale-lead check-in, or the general offer.
 // Each variant below mirrors its primary's framing exactly (same claims
 // allowed/disallowed) rather than reverting to one-size-fits-all follow-up.
-const DEFAULT_CHASE_SUBJECT = "Quick follow-up — {{service}} at {{address}}";
+const DEFAULT_CHASE_SUBJECT = "Following up — {{certShort}} for {{address}}";
 const DEFAULT_CHASE_BODY =
   "Hi {{name}},\n\n" +
-  "It's Lisa from Landlord Compliance London — just following up on my note about the {{service}} at {{address}}.\n\n" +
-  "I know compliance deadlines can sneak up — if it would help, we can turn this around quickly " +
-  "with minimal disruption to the tenant. Engineer out within 48 hours, cert back the same day.\n\n" +
-  "Happy to send a fixed quote first if that's easier — just reply with a good time to call.\n\n" +
+  "It's Lisa from Landlord Compliance London, just following up on my note about the {{certName}} for {{address}}.\n\n" +
+  "If it's still on your to-do list, we'd love to get you sorted so you don't face any fines. A certified engineer can visit within 48 hours and the certificate comes back the same day.\n\n" +
+  "Happy to send a fixed quote first if that's easier, just reply or call us on 07426 409342.\n\n" +
   "Kind regards,\nLisa\n{{company}}";
 
-const LONG_CYCLE_CHASE_SUBJECT = "Following up — {{service}} at {{address}}";
-const LONG_CYCLE_CHASE_BODY =
-  "Hi {{name}},\n\n" +
-  "It's Lisa from Landlord Compliance London — just following up on my note about the {{service}} at {{address}}.\n\n" +
-  "If anything needs sorting or a new inspection is needed, happy to get it booked in whenever's convenient — just reply or call.\n\n" +
-  "Kind regards,\nLisa\n{{company}}";
-
-const STALE_CHASE_SUBJECT = "Following up — {{service}} at {{address}}";
-const STALE_CHASE_BODY =
-  "Hi {{name}},\n\n" +
-  "It's Lisa from Landlord Compliance London — just following up on my note about the {{service}} at {{address}}.\n\n" +
-  "If it's due for renewal or anything needs sorting, happy to help whenever's convenient — just reply or call.\n\n" +
-  "Kind regards,\nLisa\n{{company}}";
+const LONG_CYCLE_CHASE_SUBJECT = DEFAULT_CHASE_SUBJECT;
+const LONG_CYCLE_CHASE_BODY = DEFAULT_CHASE_BODY;
+const STALE_CHASE_SUBJECT = DEFAULT_CHASE_SUBJECT;
+const STALE_CHASE_BODY = DEFAULT_CHASE_BODY;
 
 const GENERAL_OFFER_CHASE_SUBJECT = "Following up — compliance services for {{address}}";
 const GENERAL_OFFER_CHASE_BODY =
