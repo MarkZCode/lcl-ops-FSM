@@ -39,6 +39,24 @@ const MAX_DAYS_AHEAD = 90;
 const DEDUP_WINDOW_DAYS = 45;
 const SKIP_STAGES = new Set(["dnc", "won", "booked", "lost"]);
 
+// n-th weekday send slot (09:00 UTC) after today; n=0 means "now".
+function slotMs(dayIdx, now) {
+  if (dayIdx <= 0) return now;
+  const d = new Date(now);
+  d.setUTCHours(9, 0, 0, 0);
+  let left = dayIdx;
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) left--;
+  }
+  return d.getTime();
+}
+const nextWeekday = (ms) => {
+  const d = new Date(ms);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 1);
+  return d.getTime();
+};
+
 function makeQueueId() {
   return "eq-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
@@ -179,6 +197,9 @@ export async function POST(request) {
   const provider = body?.provider === "resend" ? "resend" : "main";
   const identity = body?.identity || null;
   const dripSeconds = Math.max(1, Number(body?.dripSeconds) || DEFAULT_DRIP_SECONDS);
+  // Optional daily pacing: first `perDay` go out now, the next `perDay` on the
+  // next weekday at 09:00 UTC, and so on. 0 / absent = everything now.
+  const perDay = Math.max(0, Math.min(400, Math.floor(Number(body?.perDay) || 0)));
   const chase = body?.chase || {};
   const chaseEnabled = !!chase?.enabled;
   const chaseDays = Math.max(1, Math.min(MAX_DAYS_AHEAD, Number(chase?.delayDays) || 3));
@@ -279,7 +300,9 @@ export async function POST(request) {
     if (!primariesAlreadySent) {
       // Primary scheduled `dripSeconds * dripIdx` from now. First goes out
       // right away (the enqueue endpoint kicks the processor immediately).
-      primaryTs = now + dripIdx * dripSeconds * 1000;
+      primaryTs = perDay
+        ? slotMs(Math.floor(dripIdx / perDay), now) + (dripIdx % perDay) * dripSeconds * 1000
+        : now + dripIdx * dripSeconds * 1000;
       dripIdx++;
       primaryId = makeQueueId();
 
@@ -303,7 +326,8 @@ export async function POST(request) {
     }
 
     if (chaseEnabled) {
-      const chaseTs = primaryTs + chaseDays * 24 * 3600 * 1000;
+      let chaseTs = primaryTs + chaseDays * 24 * 3600 * 1000;
+      if (perDay) chaseTs = nextWeekday(chaseTs);
       if (chaseTs > horizon) { rejected.push({ toEmail: p.toEmail, reason: "chase past 90d horizon" }); return; }
 
       const vars = p.data || {};

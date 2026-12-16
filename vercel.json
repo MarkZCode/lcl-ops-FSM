@@ -9,6 +9,10 @@
       "schedule": "0 1 * * *"
     },
     {
+      "path": "/api/email-queue/process",
+      "schedule": "30 9 * * *"
+    },
+    {
       "path": "/api/gmail/poll",
       "schedule": "0 10 * * *"
     },

@@ -141,6 +141,7 @@ export default function ProspectCampaign({ open, onClose, recipients, email, onL
   // Follow-up chase scheduling
   const [chaseOn, setChaseOn] = useState(true);
   const [chaseDays, setChaseDays] = useState(3);
+  const [perDay, setPerDay] = useState(0); // 0 = send everything now
   const [chaseSubject, setChaseSubject] = useState(DEFAULT_CHASE_SUBJECT);
   const [chaseBody, setChaseBody] = useState(DEFAULT_CHASE_BODY);
   const [sending, setSending] = useState(false);
@@ -444,6 +445,7 @@ export default function ProspectCampaign({ open, onClose, recipients, email, onL
           replyTo: email?.replyTo,
           bcc: bccSelf ? email?.fromEmail : null,
           dripSeconds: 2,
+          perDay: Number(perDay) || 0,
           overrideContacted: overrideContacted && canOverrideContacted,
           chase: chaseOn && chaseSubject.trim() && chaseBody.trim()
             ? { enabled: true, delayDays: Number(chaseDays) || 3,
@@ -678,6 +680,11 @@ export default function ProspectCampaign({ open, onClose, recipients, email, onL
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={bccSelf} onChange={(e) => setBccSelf(e.target.checked)} />
             BCC myself
+          </label>
+          <label className="flex flex-wrap items-center gap-2" title="First batch goes out now, then the same number each weekday at 09:00. 0 = send everyone now.">
+            Send at most
+            <input type="number" min={0} max={400} value={perDay} onChange={(e) => setPerDay(Math.max(0, Math.min(400, Number(e.target.value) || 0)))} className="input w-20" />
+            per day <span className="text-xs text-navy-500">{Number(perDay) > 0 && eligible.length > Number(perDay) ? `(about ${Math.ceil(eligible.length / Number(perDay))} weekdays · 0 = all now)` : "(0 = all now)"}</span>
           </label>
         </div>
 
