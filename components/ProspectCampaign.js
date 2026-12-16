@@ -245,10 +245,14 @@ export default function ProspectCampaign({ open, onClose, recipients, email, onL
   // operator explicitly opted into resending to this specific small list.
   const eligible = useMemo(() => {
     const allowContacted = overrideContacted && canOverrideContacted;
+    const seen = new Set(); // one email per person, even if they own several properties
     return (recipients || []).filter((p) => {
       if (!p.contactEmail || !/@/.test(p.contactEmail)) return false;
       if (p.stage === "dnc" || p.stage === "won") return false;
       if (!allowContacted && p.lastContactedAt) return false;
+      const k = p.contactEmail.trim().toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
       return true;
     });
   }, [recipients, overrideContacted, canOverrideContacted]);

@@ -252,8 +252,14 @@ export async function POST(request) {
   // rows so drip stays tight.
   let dripIdx = 0;
 
+  const seenInBatch = new Set();
   primaries.forEach((p) => {
     if (!isEmail(p?.toEmail)) { rejected.push({ toEmail: p?.toEmail, reason: "invalid email" }); return; }
+    if (!primariesAlreadySent) {
+      const k = String(p.toEmail).trim().toLowerCase();
+      if (seenInBatch.has(k)) { rejected.push({ toEmail: p.toEmail, reason: "same email already in this campaign" }); return; }
+      seenInBatch.add(k);
+    }
     if (!p?.subject || !p?.body) { rejected.push({ toEmail: p.toEmail, reason: "missing subject/body" }); return; }
     const emailLower = String(p.toEmail).trim().toLowerCase();
     let primaryTs = now;
