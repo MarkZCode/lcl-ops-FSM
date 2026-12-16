@@ -16,3 +16,7 @@ npm-debug.log*
 
 # Backups
 /backup/
+
+# new-project keys
+.env.newproject
+backup/
