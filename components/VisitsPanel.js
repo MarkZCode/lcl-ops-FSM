@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { LuSplit, LuTrash2, LuPlus } from "react-icons/lu";
 import { useStore } from "@/lib/store";
-import { gbp, lineTotal, isAddonCode } from "@/lib/format";
+import { gbp, lineTotal, isAddonCode, getJobLines } from "@/lib/format";
 import { certificationRateForLine } from "@/lib/finance";
 import { TIME_PARTS, WINDOW_PRESETS } from "@/lib/constants";
 import { certLabel } from "@/lib/jobCard";
-import { lineWhere } from "@/lib/sites";
+import { lineWhere, addressesFromText, sameAddress, propertyText } from "@/lib/sites";
 import { ukDateTimeToUtcIso } from "@/lib/ukTime";
 import { toast } from "@/lib/toast";
 import {
@@ -21,11 +21,42 @@ import {
 // days, one client-facing job. Only appears on multi-service jobs, because a
 // single-service job is already one visit and splitting it is meaningless.
 export default function VisitsPanel({ job, onCancelLines }) {
-  const { updateJob, engineers, splitOffIncompleteWork, clients } = useStore();
+  const { updateJob, engineers, splitOffIncompleteWork, clients, updateClient } = useStore();
   const [open, setOpen] = useState(false);
   const client = clients.find((c) => c.id === job.clientId);
   // On a multi-property job every line says WHICH property it is at, otherwise
   // twelve identical "Gas Safety" buttons can't be told apart.
+  // Portfolio enquiries list the addresses in the email. Offer to add any the
+  // client doesn't have yet, then each visit can be pointed at its property.
+  const props = client?.properties || [];
+  const foundAddresses = addressesFromText(job.enquiryText || job.notes || "")
+    .filter((a) => !props.some((p) => sameAddress(p.label, a.label)));
+  const addFoundAddresses = () => {
+    const stamp = Date.now().toString(36);
+    updateClient(client.id, {
+      properties: [
+        ...props,
+        ...foundAddresses.map((a, i) => ({ id: `pr-${stamp}-${i}`, label: a.label, postcode: a.postcode, area: a.group || "", beds: 0 })),
+      ],
+    });
+    toast.success(`${foundAddresses.length} addresses added — now pick one on each visit`);
+  };
+  const propGroups = [...new Set(props.map((p) => p.area || ""))];
+  // Point every service on a visit at one property.
+  const setVisitProperty = (v, propertyId) => {
+    const p = props.find((x) => x.id === propertyId);
+    const ids = new Set(v.lineIds || []);
+    updateJob(job.id, {
+      lineItems: getJobLines(job).map((l) =>
+        ids.has(l.id) ? { ...l, propertyId: propertyId || undefined, siteLabel: p ? propertyText(p) : undefined } : l
+      ),
+    });
+  };
+  const visitPropertyValue = (v) => {
+    const keys = [...new Set(visitLines(job, v).filter((l) => !isAddonCode(l.code)).map((l) => l.propertyId || ""))];
+    return keys.length === 1 ? keys[0] : "";
+  };
+
   const lineLabel = (l) => {
     const base = l.code === "CUSTOM" ? l.name : certLabel(l.code);
     const where = lineWhere(job, client, l);
@@ -301,6 +332,17 @@ export default function VisitsPanel({ job, onCancelLines }) {
         </p>
       )}
 
+      {client && foundAddresses.length >= 2 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 bg-brand-50 px-4 py-2.5 text-xs text-navy-800">
+          <span>
+            <strong>{foundAddresses.length} property addresses</strong> in this enquiry aren&rsquo;t on {client.name || "the client"}&rsquo;s file yet.
+          </span>
+          <button type="button" className="btn-primary px-3 py-1.5 text-xs" onClick={addFoundAddresses}>
+            Add them to the client
+          </button>
+        </div>
+      )}
+
       <div className="divide-y divide-navy-100">
         {visits.map((v, i) => {
           const vLines = visitLines(job, v);
@@ -310,6 +352,10 @@ export default function VisitsPanel({ job, onCancelLines }) {
             <div key={v.id} className="p-4">
               <div className="mb-2.5 flex flex-wrap items-center gap-2">
                 <span className="text-[13px] font-semibold text-navy-900">Visit {i + 1}</span>
+                {(() => {
+                  const p = props.find((x) => x.id === visitPropertyValue(v));
+                  return p ? <span className="min-w-0 truncate text-[13px] text-navy-600" title={propertyText(p)}>{propertyText(p)}</span> : null;
+                })()}
                 <span className={`pill ${stepOf(v).pill}`}>{stepOf(v).label}</span>
                 <span className="tnum ml-auto text-[13px] text-navy-500">{gbp(value)}</span>
                 <button
@@ -379,6 +425,23 @@ export default function VisitsPanel({ job, onCancelLines }) {
                   );
                 })}
               </div>
+
+              {!v.synthetic && props.length > 0 && (
+                <select
+                  className="input mb-2 h-9 w-full text-sm"
+                  value={visitPropertyValue(v)}
+                  onChange={(e) => setVisitProperty(v, e.target.value)}
+                  aria-label="Property for this visit"
+                >
+                  <option value="">Which property? (job address)</option>
+                  {propGroups.map((g) => {
+                    const opts = props.filter((p) => (p.area || "") === g).map((p) => (
+                      <option key={p.id} value={p.id}>{propertyText(p)}</option>
+                    ));
+                    return g ? <optgroup key={g} label={g}>{opts}</optgroup> : opts;
+                  })}
+                </select>
+              )}
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <select

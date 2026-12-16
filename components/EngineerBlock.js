@@ -1,5 +1,7 @@
 "use client";
 
+import { lineWhere } from "@/lib/sites";
+
 // Who is doing this job, and have they said yes — in ONE place.
 //
 // This replaces three things that used to sit on top of each other and
@@ -53,6 +55,10 @@ export default function EngineerBlock({ job, client, property }) {
               <span className="min-w-0">
                 <span className="block truncate font-semibold text-navy-800">{name || `Visit ${i + 1}`}</span>
                 <span className="block truncate text-navy-500">{visitLines(job, v).map(svc).join(", ") || "No services"}</span>
+                {(() => {
+                  const where = visitLines(job, v).map((l) => lineWhere(job, client, l)).find(Boolean);
+                  return where ? <span className="block truncate text-navy-400">{where}</span> : null;
+                })()}
               </span>
               <span className={`shrink-0 font-semibold ${state === "Confirmed" ? "text-brand-700" : "text-amber-700"}`}>{state}</span>
             </div>
