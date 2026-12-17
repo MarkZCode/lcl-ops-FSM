@@ -8,6 +8,7 @@ import { INVOICE_PRESETS } from "@/lib/invoiceConfig";
 import { gbp } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import { pickBank, bankLabel } from "@/lib/bank";
+import { REMEDIAL_TEMPLATES } from "@/lib/generateQuote";
 
 function todayISO() {
   const d = new Date();
@@ -20,12 +21,16 @@ let counter = 0;
 // type: "charge" (default) | "discount" — a discount line's `price` is
 // entered as a positive amount (more intuitive than typing a minus sign)
 // and gets SUBTRACTED from the subtotal at calculation time.
-const newLine = (desc = "", price = "", qty = 1, type = "charge") => ({
+const newLine = (desc = "", price = "", qty = 1, type = "charge", bullets = []) => ({
   id: ++counter,
   desc,
   price,
   qty,
   type,
+  // Quotes only: the works included, one per line, shown as bullet points
+  // under the line. A line starting with "!" is shown in green (the
+  // certificate issued on completion).
+  bullets: Array.isArray(bullets) ? bullets.join("\n") : String(bullets || ""),
 });
 
 // `prefill` (optional) = { invNo, clientName, clientAddr, propAddr1, propAddr2, lines }
@@ -82,10 +87,11 @@ export default function InvoiceModal({ open, onClose, prefill, docType = "invoic
               // amount, not a charge with a confusing minus sign.
               (parseFloat(l.price) || 0) < 0
                 ? newLine(l.desc, Math.abs(parseFloat(l.price) || 0), l.qty || 1, "discount")
-                : { ...newLine(l.desc, l.price, l.qty || 1), discounted: !!l.discounted }
+                : { ...newLine(l.desc, l.price, l.qty || 1, "charge", l.bullets), discounted: !!l.discounted }
             )
           : [newLine()]
       );
+      if (typeof prefill.notes === "string") setNotes(prefill.notes);
     } else {
       setLines([newLine()]);
     }
@@ -97,6 +103,14 @@ export default function InvoiceModal({ open, onClose, prefill, docType = "invoic
     setLines((prev) => prev.map((l) => (l.id === id ? { ...l, [key]: val } : l)));
   const delLine = (id) => setLines((prev) => prev.filter((l) => l.id !== id));
   const addPreset = (p) => setLines((prev) => [...prev, newLine(p.label, p.price, 1)]);
+  // A remedial quote starts from a template: one line with the usual works
+  // as bullet points, and matching notes. Everything stays editable.
+  const addRemedial = (key) => {
+    const t = REMEDIAL_TEMPLATES[key];
+    if (!t) return;
+    setLines((prev) => [...prev.filter((l) => (l.desc || "").trim() || l.price), newLine(t.desc, "", 1, "charge", t.bullets)]);
+    setNotes((n) => (n.trim() ? n : t.notes.join("\n")));
+  };
   const addDiscount = (label = "") => setLines((prev) => [...prev, newLine(label, "", 1, "discount")]);
 
   // Signed amount for one line — discount lines subtract, everything else adds.
@@ -121,13 +135,14 @@ export default function InvoiceModal({ open, onClose, prefill, docType = "invoic
   // line and sum it normally; no downstream code needs to know about the
   // "discount" concept.
   const signedLines = () =>
-    lines.map(({ desc, price, qty, type, discounted }) => ({
+    lines.map(({ desc, price, qty, type, discounted, bullets }) => ({
       desc, qty, ...(discounted ? { discounted: true } : {}),
+      ...(isQuote && String(bullets || "").trim() ? { bullets: String(bullets).split(/\n+/).map((b) => b.trim()).filter(Boolean) } : {}),
       price: type === "discount" ? -Math.abs(parseFloat(price) || 0) : price,
     }));
 
   const handleSave = () => {
-    onSave({ invNo, clientName, clientAddr, propAddr1, propAddr2, lines: signedLines() });
+    onSave({ invNo, clientName, clientAddr, propAddr1, propAddr2, lines: signedLines(), ...(isQuote ? { notes } : {}) });
     onClose();
   };
 
@@ -154,6 +169,9 @@ export default function InvoiceModal({ open, onClose, prefill, docType = "invoic
     setGenerating(false);
     // The job remembers which account its invoice went out with.
     if (!isQuote && jobId) updateJob(jobId, { invoiceBankId: bank.id });
+    // A generated quote is remembered on the job (works, bullets, notes), so
+    // emailing it from the job later sends exactly this version.
+    if (isQuote && jobId) updateJob(jobId, { quoteOverrides: { clientName, clientAddr, propAddr1, propAddr2, lines: signedLines(), notes } });
     // The number was already allocated and persisted when this modal opened
     // (allocateInvoiceNumber), so generating the PDF must NOT advance the
     // counter again or bump the field — doing that here is what made the
@@ -247,6 +265,24 @@ export default function InvoiceModal({ open, onClose, prefill, docType = "invoic
           </div>
         </div>
 
+        {isQuote && (
+          <div>
+            <label className="label">Remedial quote — start from</label>
+            <div className="flex flex-wrap gap-1.5">
+              {Object.entries(REMEDIAL_TEMPLATES).map(([k, t]) => (
+                <button
+                  key={k}
+                  onClick={() => addRemedial(k)}
+                  className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-600 hover:text-white"
+                >
+                  + {t.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-navy-500">Adds a line with the usual works as bullet points. Edit the wording, put in the price, then generate.</p>
+          </div>
+        )}
+
         {/* Quick-add presets */}
         <div>
           <label className="label">Quick add</label>
@@ -330,6 +366,14 @@ export default function InvoiceModal({ open, onClose, prefill, docType = "invoic
                   >
                     <FiTrash2 />
                   </button>
+                  {isQuote && !isDiscount && (
+                    <textarea
+                      className="input col-span-4 min-h-[64px] text-xs"
+                      placeholder={"Works included (optional) — one per line.\nStart a line with ! to show it in green, e.g. !Issue new Gas Safety Certificate (CP12)"}
+                      value={l.bullets || ""}
+                      onChange={(e) => setLine(l.id, "bullets", e.target.value)}
+                    />
+                  )}
                 </div>
               );
             })}
@@ -394,10 +438,10 @@ export default function InvoiceModal({ open, onClose, prefill, docType = "invoic
         </div>
 
         <div>
-          <label className="label">Notes (optional)</label>
+          <label className="label">{isQuote ? "Notes (one per line, shown as bullet points)" : "Notes (optional)"}</label>
           <textarea
             className="input resize-none"
-            rows={2}
+            rows={isQuote ? 4 : 2}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
