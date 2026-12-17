@@ -21,6 +21,7 @@ import StageBadge from "@/components/StageBadge";
 import OutreachToolbar from "@/components/OutreachToolbar";
 import ProspectDetailPanel from "@/components/ProspectDetailPanel";
 import ProspectCampaign from "@/components/ProspectCampaign";
+import AgentDailyList from "@/components/AgentDailyList";
 import TaskCompletionBanner from "@/components/team/TaskCompletionBanner";
 import RequirePermission from "@/components/RequirePermission";
 import { useStore } from "@/lib/store";
@@ -588,6 +589,10 @@ function ProspectsInner() {
                   }`}>{label}</button>
               ))}
             </div>
+
+            {who === "agents" && (
+              <AgentDailyList prospects={prospects} onLog={logProspectContact} updateProspect={updateProspect} company={email?.fromName} />
+            )}
 
             {/* "Call this fortnight" banner — clickable focus mode that
                 narrows the list to just the prospects due in the next 14
