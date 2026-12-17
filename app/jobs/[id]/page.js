@@ -41,6 +41,7 @@ import StatusBadge from "@/components/StatusBadge";
 import JobModal from "@/components/JobModal";
 import SendEmailModal from "@/components/SendEmailModal";
 import InvoiceModal from "@/components/InvoiceModal";
+import RemedialQuoteModal from "@/components/RemedialQuoteModal";
 import PaymentCaptureModal from "@/components/PaymentCaptureModal";
 import JobCardModal from "@/components/JobCardModal";
 import TaskCompletionBanner from "@/components/team/TaskCompletionBanner";
@@ -89,6 +90,7 @@ export default function JobDetailPage() {
   const [emailOpen, setEmailOpen] = useState(false);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [invoiceMode, setInvoiceMode] = useState("invoice"); // "invoice" | "quote"
+  const [remedialOpen, setRemedialOpen] = useState(false);
   const [paymentCaptureOpen, setPaymentCaptureOpen] = useState(false);
   const [jobCardOpen, setJobCardOpen] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -856,6 +858,9 @@ export default function JobDetailPage() {
                         <FiFileText className="h-4 w-4" /> Quote
                       </button>
                     )}
+                    <button className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-navy-700 hover:bg-navy-50" onClick={() => { setRemedialOpen(true); setMoreOpen(false); }}>
+                      <FiFileText className="h-4 w-4" /> Remedial quote
+                    </button>
                     {headerDoc !== "invoice" && can("invoices") && (
                       <button className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-navy-700 hover:bg-navy-50" onClick={() => { setInvoiceMode("invoice"); setInvoiceOpen(true); setMoreOpen(false); }}>
                         <FiDownload className="h-4 w-4" /> Invoice
@@ -1926,6 +1931,13 @@ export default function JobDetailPage() {
         onNotPaid={() => {
           toast.info("Invoice marked as not paid yet.");
         }}
+      />
+
+      <RemedialQuoteModal
+        open={remedialOpen}
+        onClose={() => setRemedialOpen(false)}
+        job={job}
+        prefill={buildInvoicePrefill(job, client, property, "quote")}
       />
 
       <InvoiceModal
